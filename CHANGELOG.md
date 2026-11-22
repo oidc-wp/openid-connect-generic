@@ -2,6 +2,7 @@
 
 **3.11.6**
 
+* Security: Hardened account linking. An account already linked to an identity provider user is no longer linked to a different one.
 * Fix: Logins failed with "Cannot handle token with iat prior to" when the identity provider's clock was slightly ahead of the server's. Token times now allow up to 60 seconds of clock difference (#644).
 
 **3.11.5**
