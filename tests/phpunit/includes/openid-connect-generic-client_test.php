@@ -213,6 +213,34 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test validate_id_token_claim allows a token that expired within the allowed clock skew.
+	 *
+	 * @group ClientTests
+	 */
+	public function test_validate_id_token_claim_allows_clock_skew() {
+		$client = $this->create_client(
+			array(
+				'endpoint_login' => 'https://example.com/authorize',
+				'client_id'      => 'test_client',
+			)
+		);
+
+		$id_token_claim = array(
+			'sub' => 'user123',
+			'iss' => 'https://example.com',
+			'aud' => 'test_client',
+			'exp' => time() - 30,
+			'iat' => time() - 3600,
+		);
+		$this->assertTrue( $client->validate_id_token_claim( $id_token_claim ) );
+
+		$id_token_claim['exp'] = time() - 300;
+		$result = $client->validate_id_token_claim( $id_token_claim );
+		$this->assertWPError( $result );
+		$this->assertSame( 'token-expired', $result->get_error_code() );
+	}
+
+	/**
 	 * Test validate_id_token_claim rejects wrong audience.
 	 *
 	 * @group ClientTests

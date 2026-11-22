@@ -943,7 +943,7 @@ class OpenID_Connect_Generic_Client {
 		if ( ! isset( $id_token_claim['exp'] ) ) {
 			return new WP_Error( 'missing-exp', __( 'Token missing expiration claim.', 'daggerhart-openid-connect-generic' ), $id_token_claim );
 		}
-		if ( time() >= $id_token_claim['exp'] ) {
+		if ( time() - OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW >= $id_token_claim['exp'] ) {
 			return new WP_Error( 'token-expired', __( 'Token has expired.', 'daggerhart-openid-connect-generic' ), $id_token_claim );
 		}
 
