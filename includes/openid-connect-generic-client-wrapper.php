@@ -1330,8 +1330,8 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 *
 	 * Matching by email requires the IDP to confirm the email is verified, unless the
 	 * site opts in to linking without verification. Matching by user name always
-	 * requires that opt-in. An existing link to a different IDP identity is only
-	 * replaced when the email is verified.
+	 * requires that opt-in. A user already linked to a different IDP identity is
+	 * never linked to another one.
 	 *
 	 * @param int                  $uid              The matched WordPress user ID.
 	 * @param string               $subject_identity The authenticated user's identity with the IDP.
@@ -1353,8 +1353,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		$existing_identity = get_user_option( 'openid-connect-generic-subject-identity', $uid );
-		$can_replace = ! $by_username && true === $email_verified;
-		if ( ! empty( $existing_identity ) && strval( $existing_identity ) !== strval( $subject_identity ) && ! $can_replace ) {
+		if ( ! empty( $existing_identity ) && strval( $existing_identity ) !== strval( $subject_identity ) ) {
 			return new WP_Error( 'link-identity-mismatch', $error_message, $user_claim );
 		}
 
