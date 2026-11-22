@@ -63,6 +63,10 @@ SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including 
 
 ## Changelog ##
 
+### 3.11.6 ###
+
+* Fix: Logins failed with "Cannot handle token with iat prior to" when the identity provider's clock was slightly ahead of the server's. Token times now allow up to 60 seconds of clock difference (#644).
+
 ### 3.11.5 ###
 
 * Fix: Logins failed with "Invalid state" on hosts that only pass WordPress-style cookie names to PHP, such as Pantheon. The login cookie is now named `wp-openid_connect_generic_browser`, and the new `openid-connect-generic-browser-cookie-name` filter can change it.
