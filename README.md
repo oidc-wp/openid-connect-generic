@@ -3,7 +3,7 @@
 **Tags:** security, login, oauth2, openidconnect, apps, authentication, autologin, sso  
 **Requires at least:** 5.0  
 **Tested up to:** 7.1  
-**Stable tag:** 3.11.5  
+**Stable tag:** 3.11.6  
 **Requires PHP:** 8.0  
 **License:** GPLv2 or later  
 **License URI:** http://www.gnu.org/licenses/gpl-2.0.html  
@@ -48,6 +48,10 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 `https://example.com/openid-connect-authorize`.
 
 ## Upgrade Notice ##
+
+### 3.11.6 ###
+
+SECURITY UPDATE: Hardens account linking, and fixes logins failing with "Cannot handle token with iat prior to" when the identity provider's clock is slightly ahead.
 
 ### 3.11.5 ###
 
