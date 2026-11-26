@@ -492,7 +492,7 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The default browser cookie name uses a WordPress prefix that managed hosts pass to PHP.
+	 * The default browser cookie name uses the `wordpress_` prefix that managed hosts pass to PHP.
 	 *
 	 * @group ClientTests
 	 * @group StateTests
@@ -500,8 +500,8 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	public function test_browser_cookie_name_default() {
 		$client = $this->create_browser_client();
 
-		$this->assertSame( 'wp-openid_connect_generic_browser', $client->get_browser_cookie_name() );
-		$this->assertMatchesRegularExpression( '/^wp-[A-Za-z0-9_]+$/', $client->get_browser_cookie_name() );
+		$this->assertSame( 'wordpress_openid_connect_generic_browser', $client->get_browser_cookie_name() );
+		$this->assertMatchesRegularExpression( '/^wordpress_[A-Za-z0-9_]+$/', $client->get_browser_cookie_name() );
 	}
 
 	/**

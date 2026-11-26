@@ -130,11 +130,12 @@ class OpenID_Connect_Generic_Client {
 	/**
 	 * Default name of the cookie that identifies the browser that started a login.
 	 *
-	 * Managed hosts such as Pantheon only pass cookies with WordPress-style names to PHP.
+	 * Managed hosts such as WP Engine and Pantheon strip most cookies from cacheable requests,
+	 * but pass cookies whose names start with `wordpress_` to PHP.
 	 *
 	 * @var string
 	 */
-	const BROWSER_COOKIE = 'wp-openid_connect_generic_browser';
+	const BROWSER_COOKIE = 'wordpress_openid_connect_generic_browser';
 
 	/**
 	 * Allow HTTP requests to internal/private network endpoints.
