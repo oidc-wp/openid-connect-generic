@@ -16,6 +16,8 @@
  *
  * @package  OpenID_Connect_Generic
  * @category Authentication
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic_Client_Wrapper {
 
@@ -47,21 +49,21 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 *
 	 * @var OpenID_Connect_Generic_Client
 	 */
-	private $client;
+	protected $client;
 
 	/**
 	 * The settings object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * The logger object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Logger
 	 */
-	private $logger;
+	protected $logger;
 
 	/**
 	 * The return error onject.
@@ -95,7 +97,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return \OpenID_Connect_Generic_Client_Wrapper
 	 */
 	public static function register( OpenID_Connect_Generic_Client $client, OpenID_Connect_Generic_Option_Settings $settings, OpenID_Connect_Generic_Option_Logger $logger ) {
-		$client_wrapper  = new self( $client, $settings, $logger );
+		$client_wrapper  = new static( $client, $settings, $logger );
 
 		// Integrated logout.
 		if ( $settings->endpoint_end_session ) {

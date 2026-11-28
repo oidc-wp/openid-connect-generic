@@ -454,4 +454,40 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Test that register() instantiates the class it is called on, so a
+	 * subclass can change the login form without re-registering its hooks.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_register_instantiates_subclass() {
+		$settings = $this->create_settings_stub();
+		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+
+		OpenID_Connect_Generic_Login_Form_Test_Subclass::register( $settings, $client_wrapper, $client );
+
+		global $shortcode_tags;
+		$callback = $shortcode_tags['openid_connect_generic_login_button'];
+		$this->assertInstanceOf( OpenID_Connect_Generic_Login_Form_Test_Subclass::class, $callback[0] );
+		$this->assertSame( 'subclass button', do_shortcode( '[openid_connect_generic_login_button]' ) );
+	}
+
+}
+
+/**
+ * A login form subclass, as a plugin extending this one would write it.
+ */
+class OpenID_Connect_Generic_Login_Form_Test_Subclass extends OpenID_Connect_Generic_Login_Form {
+
+	/**
+	 * Replace the login button.
+	 *
+	 * @param array $atts Shortcode attributes.
+	 *
+	 * @return string
+	 */
+	public function make_login_button( $atts = array() ) {
+		return 'subclass button';
+	}
 }

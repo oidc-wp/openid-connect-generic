@@ -90,6 +90,8 @@ Notes
  *
  * @package OpenID_Connect_Generic
  * @category  General
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic {
 
@@ -126,21 +128,21 @@ class OpenID_Connect_Generic {
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * Plugin logs.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Logger
 	 */
-	private $logger;
+	protected $logger;
 
 	/**
 	 * Openid Connect Generic client
 	 *
 	 * @var OpenID_Connect_Generic_Client
 	 */
-	private $client;
+	protected $client;
 
 	/**
 	 * Client wrapper.
@@ -694,7 +696,7 @@ class OpenID_Connect_Generic {
 
 		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', $settings->enable_logging, $settings->log_limit );
 
-		$plugin = new self( $settings, $logger );
+		$plugin = new static( $settings, $logger );
 
 		add_action( 'init', array( $plugin, 'init' ) );
 
@@ -712,7 +714,7 @@ class OpenID_Connect_Generic {
 	 */
 	public static function instance() {
 		if ( null === self::$_instance ) {
-			self::bootstrap();
+			static::bootstrap();
 		}
 		return self::$_instance;
 	}

@@ -16,6 +16,8 @@
  *
  * @package OpenID_Connect_Generic
  * @category  Settings
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic_Settings_Page {
 
@@ -24,14 +26,14 @@ class OpenID_Connect_Generic_Settings_Page {
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * Instance of the plugin logger.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Logger
 	 */
-	private $logger;
+	protected $logger;
 
 	/**
 	 * The controlled list of settings & associated defined during
@@ -39,21 +41,21 @@ class OpenID_Connect_Generic_Settings_Page {
 	 *
 	 * @var array
 	 */
-	private $settings_fields = array();
+	protected $settings_fields = array();
 
 	/**
 	 * Options page slug.
 	 *
 	 * @var string
 	 */
-	private $options_page_name = 'openid-connect-generic-settings';
+	protected $options_page_name = 'openid-connect-generic-settings';
 
 	/**
 	 * Options page settings group name.
 	 *
 	 * @var string
 	 */
-	private $settings_field_group;
+	protected $settings_field_group;
 
 	/**
 	 * Settings page class constructor.
@@ -107,7 +109,7 @@ class OpenID_Connect_Generic_Settings_Page {
 	 * @return void
 	 */
 	public static function register( OpenID_Connect_Generic_Option_Settings $settings, OpenID_Connect_Generic_Option_Logger $logger ) {
-		$settings_page = new self( $settings, $logger );
+		$settings_page = new static( $settings, $logger );
 
 		// Add our options page the the admin menu.
 		add_action( 'admin_menu', array( $settings_page, 'admin_menu' ) );
@@ -215,7 +217,7 @@ class OpenID_Connect_Generic_Settings_Page {
 	 *
 	 * @return array
 	 */
-	private function get_settings_fields() {
+	protected function get_settings_fields() {
 
 		/**
 		 * Simple settings fields have:

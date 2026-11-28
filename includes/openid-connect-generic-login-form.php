@@ -16,6 +16,8 @@
  *
  * @package OpenID_Connect_Generic
  * @category  Login
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic_Login_Form {
 
@@ -24,21 +26,21 @@ class OpenID_Connect_Generic_Login_Form {
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * Plugin client wrapper instance.
 	 *
 	 * @var OpenID_Connect_Generic_Client_Wrapper
 	 */
-	private $client_wrapper;
+	protected $client_wrapper;
 
 	/**
 	 * The client object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Client
 	 */
-	private $client;
+	protected $client;
 
 	/**
 	 * Whether a login button with an icon has been made on this page.
@@ -70,7 +72,7 @@ class OpenID_Connect_Generic_Login_Form {
 	 * @return void
 	 */
 	public static function register( $settings, $client_wrapper, $client ) {
-		$login_form = new self( $settings, $client_wrapper, $client );
+		$login_form = new static( $settings, $client_wrapper, $client );
 
 		// Alter the login form as dictated by settings.
 		add_filter( 'login_message', array( $login_form, 'handle_login_page' ), 99 );
