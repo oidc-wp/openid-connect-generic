@@ -211,10 +211,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$href_value = $matches[1];
 
-		// URL should not contain unescaped ampersands in HTML context.
-		// Raw URL has & but in HTML it could be &amp; depending on how esc_url_raw works.
+		// The URL is escaped for an HTML attribute: no bare ampersands.
 		$this->assertStringContainsString( 'https://idp.example.com/authorize', $href_value );
-		$this->assertStringContainsString( 'client_id=test', $href_value );
+		$this->assertStringContainsString( 'client_id=test&#038;redirect_uri=', $href_value );
+		$this->assertDoesNotMatchRegularExpression( '/&(?!#038;)/', $href_value );
 	}
 
 	/**

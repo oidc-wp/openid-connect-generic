@@ -202,7 +202,7 @@ class OpenID_Connect_Generic {
 		OpenID_Connect_Generic_Login_Form::register( $this->settings, $this->client_wrapper, $this->client );
 
 		// Add a shortcode to get the auth URL.
-		add_shortcode( 'openid_connect_generic_auth_url', array( $this->client_wrapper, 'get_authentication_url' ) );
+		add_shortcode( 'openid_connect_generic_auth_url', array( $this, 'make_auth_url' ) );
 
 		// Add actions to our scheduled cron jobs.
 		add_action( 'openid-connect-generic-cron-daily', array( $this, 'cron_states_garbage_collection' ) );
@@ -217,6 +217,21 @@ class OpenID_Connect_Generic {
 			add_action( 'admin_notices', array( $this, 'admin_notice_redirect_uri_changed' ) );
 			add_action( 'admin_init', array( $this, 'dismiss_admin_notice_redirect_uri_changed' ) );
 		}
+	}
+
+	/**
+	 * Shortcode callback: the authentication URL, escaped for HTML.
+	 *
+	 * The shortcode's output lands in post content (an href, or text), so it
+	 * is escaped with esc_url(). get_authentication_url() itself stays raw,
+	 * because wp_redirect() uses it too.
+	 *
+	 * @param array|string $atts Shortcode attributes ('' when there are none).
+	 *
+	 * @return string
+	 */
+	public function make_auth_url( $atts = array() ) {
+		return esc_url( $this->client_wrapper->get_authentication_url( $atts ) );
 	}
 
 	/**

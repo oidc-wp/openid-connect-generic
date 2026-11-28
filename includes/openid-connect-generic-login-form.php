@@ -203,7 +203,7 @@ class OpenID_Connect_Generic_Login_Form {
 				'acr_values' => $atts['acr_values'],
 			)
 		);
-		$href = esc_url_raw( $href );
+		$href = esc_url( $href );
 
 		$login_button = sprintf(
 			'<div class="openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
