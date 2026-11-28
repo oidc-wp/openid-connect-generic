@@ -205,11 +205,14 @@ class OpenID_Connect_Generic_Login_Form {
 		);
 		$href = esc_url_raw( $href );
 
-		$login_button = <<<HTML
-<div class="openid-connect-login-button" style="margin: 1em 0; text-align: center;">
-	<a class="button button-large" href="{$href}">{$icon}{$text}</a>
-</div>
-HTML;
+		$login_button = sprintf(
+			'<div class="openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
+			"\t" . '<a class="button button-large" href="%1$s">%2$s%3$s</a>' . "\n" .
+			'</div>',
+			$href,
+			$icon,
+			$text
+		);
 
 		return $login_button;
 	}
