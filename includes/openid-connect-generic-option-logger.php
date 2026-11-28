@@ -31,28 +31,28 @@ class OpenID_Connect_Generic_Option_Logger {
 	 *
 	 * @var string
 	 */
-	private $default_message_type = 'none';
+	protected $default_message_type = 'none';
 
 	/**
 	 * The number of items to keep in the log.
 	 *
 	 * @var int
 	 */
-	private $log_limit = 1000;
+	protected $log_limit = 1000;
 
 	/**
 	 * Whether or not logging is enabled.
 	 *
 	 * @var bool
 	 */
-	private $logging_enabled = true;
+	protected $logging_enabled = true;
 
 	/**
 	 * Internal cache of logs.
 	 *
 	 * @var array
 	 */
-	private $logs;
+	protected $logs;
 
 	/**
 	 * Setup the logger according to the needs of the instance.
@@ -132,7 +132,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	 *
 	 * @return array
 	 */
-	private function make_message( $data, $type, $processing_time, $time, $user_ID, $request_uri ) {
+	protected function make_message( $data, $type, $processing_time, $time, $user_ID, $request_uri ) {
 		// Determine the type of message.
 		if ( empty( $type ) ) {
 			$type = $this->default_message_type;
@@ -173,7 +173,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	 *
 	 * @return array
 	 */
-	private function upkeep_logs( $logs ) {
+	protected function upkeep_logs( $logs ) {
 		$items_to_remove = is_array( $logs ) ?
 			count( $logs ) - $this->log_limit :
 			0;
@@ -193,7 +193,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	 *
 	 * @return bool
 	 */
-	private function save_logs( $logs ) {
+	protected function save_logs( $logs ) {
 		// Save the logs.
 		$this->logs = $logs;
 		return update_option( $this->get_option_name(), $logs, false );
