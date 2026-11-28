@@ -29,6 +29,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	public function tearDown(): void {
 		parent::tearDown();
 		remove_all_filters( 'openid-connect-generic-login-button-text' );
+		// Printed styles are remembered; start each test with a fresh registry.
+		$GLOBALS['wp_styles'] = null;
 	}
 
 	/**
@@ -471,6 +473,25 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$callback = $shortcode_tags['openid_connect_generic_login_button'];
 		$this->assertInstanceOf( OpenID_Connect_Generic_Login_Form_Test_Subclass::class, $callback[0] );
 		$this->assertSame( 'subclass button', do_shortcode( '[openid_connect_generic_login_button]' ) );
+	}
+
+	/**
+	 * Test that remove_login_form() prints a script that removes the login form.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_remove_login_form_prints_script() {
+		$login_form = new OpenID_Connect_Generic_Login_Form(
+			$this->create_settings_stub(),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+
+		ob_start();
+		$login_form->remove_login_form();
+		$output = ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '/^<script[^>]*>.*getElementById\("user_login"\)\.form.*<\/script>\s*$/s', $output );
 	}
 
 }

@@ -229,7 +229,12 @@ class OpenID_Connect_Generic_Login_Form {
 			return;
 		}
 		$mask = 'url("' . $icon_url . '") center/contain no-repeat';
-		echo '<style id="openid-connect-login-button-icon">.openid-connect-login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
+		$handle = 'openid-connect-login-button-icon';
+		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
+		wp_add_inline_style( $handle, '.openid-connect-login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}' );
+		wp_print_styles( $handle );
 	}
 
 	/**
@@ -238,14 +243,14 @@ class OpenID_Connect_Generic_Login_Form {
 	 * @return void
 	 */
 	public function remove_login_form() {
-		?>
-		<script type="text/javascript">
-			(function() {
+		// Runs on login_footer after the footer scripts were printed, so the
+		// script is printed directly, through the API rather than a literal tag.
+		wp_print_inline_script_tag(
+			'(function() {
 				var loginForm = document.getElementById("user_login").form;
 				var parent = loginForm.parentNode;
 				parent.removeChild(loginForm);
-			})();
-		</script>
-		<?php
+			})();'
+		);
 	}
 }
