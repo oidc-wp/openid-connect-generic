@@ -388,6 +388,10 @@ HTML;
 	 * button on pages where the theme doesn't style it, such as above the checkout block.
 	 * The button rules use :where(), so any theme rule for the button overrides them.
 	 *
+	 * On the checkout the button is left aligned under "Returning customer?", like the rest
+	 * of the checkout. The login button's wrapper centres it with an inline style, so that
+	 * rule needs !important.
+	 *
 	 * @return void
 	 */
 	public function print_woocommerce_styles() {
@@ -396,6 +400,7 @@ HTML;
 		}
 		echo '<style id="openid-connect-woocommerce-login">'
 			. ':where(.openid-connect-woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
+			. '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}'
 			. '.openid-connect-login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-login-divider::before,.openid-connect-login-divider::after{content:"";flex:1;border-top:1px solid #ddd}'
 			. '</style>';
 	}

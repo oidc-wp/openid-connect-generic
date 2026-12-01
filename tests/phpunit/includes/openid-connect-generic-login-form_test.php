@@ -851,7 +851,9 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		ob_start();
 		do_action( 'wp_footer' );
-		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', ob_get_clean(), 'Default button styles' );
+		$styles = ob_get_clean();
+		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$this->assertStringContainsString( '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
 		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );
