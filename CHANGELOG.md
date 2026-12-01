@@ -11,6 +11,12 @@
 * Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
 * Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
 
+**3.11.6**
+
+* Security: Hardened account linking. An account already linked to an identity provider user is no longer linked to a different one.
+* Fix: Logins failed with "Cannot handle token with iat prior to" when the identity provider's clock was slightly ahead of the server's. Token times now allow up to 60 seconds of clock difference (#644).
+* Fix: Logins failed with "Invalid state" on WP Engine when Alternate Redirect URI was enabled. The login cookie is now named `wordpress_openid_connect_generic_browser`, which WP Engine and Pantheon pass to WordPress (#702).
+
 **3.11.5**
 
 * Fix: Logins failed with "Invalid state" on hosts that only pass WordPress-style cookie names to PHP, such as Pantheon. The login cookie is now named `wp-openid_connect_generic_browser`, and the new `openid-connect-generic-browser-cookie-name` filter can change it.
