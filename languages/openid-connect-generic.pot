@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: OpenID Connect Generic 3.12.0\n"
 "Report-Msgid-Bugs-To: "
 "https://github.com/oidc-wp/openid-connect-generic/issues\n"
-"POT-Creation-Date: 2026-11-22 15:46:04+00:00\n"
+"POT-Creation-Date: 2026-12-01 19:46:04+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -30,7 +30,7 @@ msgid "OpenID Connect Generic is not running because its dependencies are missin
 msgstr ""
 
 #: includes/openid-connect-generic-client-wrapper.php:297
-#: includes/openid-connect-generic-client.php:292
+#: includes/openid-connect-generic-client.php:293
 msgid "Invalid state."
 msgstr ""
 
@@ -78,138 +78,138 @@ msgid ""
 "administrator."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:288
+#: includes/openid-connect-generic-client.php:289
 msgid "Missing state."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:307
+#: includes/openid-connect-generic-client.php:308
 msgid "Missing authentication code."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:356
+#: includes/openid-connect-generic-client.php:357
 msgid "Request for authentication token failed."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:389
+#: includes/openid-connect-generic-client.php:390
 msgid "Refresh token failed."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:404
+#: includes/openid-connect-generic-client.php:405
 msgid "Missing token body."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:412
+#: includes/openid-connect-generic-client.php:413
 msgid "Invalid token."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:473
+#: includes/openid-connect-generic-client.php:474
 msgid "Request for userinfo failed."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:603
+#: includes/openid-connect-generic-client.php:604
 msgid "Invalid nonce."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:806
+#: includes/openid-connect-generic-client.php:807
 msgid "Missing authentication state."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:843
+#: includes/openid-connect-generic-client.php:844
 msgid "No identity token."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:883
+#: includes/openid-connect-generic-client.php:884
 msgid "Missing identity token."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:942
+#: includes/openid-connect-generic-client.php:943
 msgid "Bad ID token claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:947
+#: includes/openid-connect-generic-client.php:948
 msgid "No subject identity."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:952
-#: includes/openid-connect-generic-jwt-validator.php:212
+#: includes/openid-connect-generic-client.php:953
+#: includes/openid-connect-generic-jwt-validator.php:219
 msgid "Token missing expiration claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:955
+#: includes/openid-connect-generic-client.php:956
 msgid "Token has expired."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:960
-#: includes/openid-connect-generic-jwt-validator.php:220
+#: includes/openid-connect-generic-client.php:961
+#: includes/openid-connect-generic-jwt-validator.php:227
 msgid "Token missing issued at claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:965
-#: includes/openid-connect-generic-jwt-validator.php:228
+#: includes/openid-connect-generic-client.php:966
+#: includes/openid-connect-generic-jwt-validator.php:235
 msgid "Token missing audience claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:978
-#: includes/openid-connect-generic-jwt-validator.php:245
+#: includes/openid-connect-generic-client.php:979
+#: includes/openid-connect-generic-jwt-validator.php:252
 msgid "Token audience does not match client."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:988
-#: includes/openid-connect-generic-jwt-validator.php:254
+#: includes/openid-connect-generic-client.php:989
+#: includes/openid-connect-generic-jwt-validator.php:261
 msgid "Token missing issuer claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1004
-#: includes/openid-connect-generic-jwt-validator.php:270
+#: includes/openid-connect-generic-client.php:1005
+#: includes/openid-connect-generic-jwt-validator.php:277
 msgid "Token issuer does not match expected issuer."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1014
+#: includes/openid-connect-generic-client.php:1015
 msgid "No matching acr values."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1034
+#: includes/openid-connect-generic-client.php:1035
 msgid "Bad user claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1054
+#: includes/openid-connect-generic-client.php:1055
 msgid "Invalid user claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1059
+#: includes/openid-connect-generic-client.php:1060
 msgid "Error from the IDP."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1069
+#: includes/openid-connect-generic-client.php:1070
 msgid "Incorrect user claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1076
+#: includes/openid-connect-generic-client.php:1077
 msgid "Unauthorized access."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:127
+#: includes/openid-connect-generic-jwt-validator.php:134
 msgid "Failed to fetch JWKS from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:138
+#: includes/openid-connect-generic-jwt-validator.php:145
 #. translators: %d is the HTTP response code
 msgid "JWKS endpoint returned HTTP %d"
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:152
+#: includes/openid-connect-generic-jwt-validator.php:159
 msgid "Invalid JWKS format received from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:204
+#: includes/openid-connect-generic-jwt-validator.php:211
 msgid "Token missing subject claim."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:344
+#: includes/openid-connect-generic-jwt-validator.php:351
 msgid "JWKS URI not configured. JWT signature verification requires JWKS endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:375
+#: includes/openid-connect-generic-jwt-validator.php:388
 #. translators: %s is the error message
 msgid "JWT verification failed: %s"
 msgstr ""
