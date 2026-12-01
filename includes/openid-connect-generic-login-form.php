@@ -94,6 +94,7 @@ class OpenID_Connect_Generic_Login_Form {
 			add_action( 'template_redirect', array( $login_form, 'handle_redirect_woocommerce_auto' ) );
 			add_filter( 'woocommerce_logout_default_redirect_url', array( $login_form, 'woocommerce_logout_redirect_url' ) );
 			add_action( 'woocommerce_before_checkout_form', array( $login_form, 'replace_checkout_login_form' ), 9 );
+			add_filter( 'render_block_woocommerce/checkout', array( $login_form, 'add_checkout_block_login' ) );
 		} elseif ( in_array( $settings->woocommerce_login, array( 'start', 'end' ), true ) ) {
 			add_action( 'woocommerce_login_form_' . $settings->woocommerce_login, array( $login_form, 'print_login_button' ) );
 			add_action( 'wp_footer', array( $login_form, 'print_divider_styles' ) );
@@ -144,8 +145,35 @@ class OpenID_Connect_Generic_Login_Form {
 			return;
 		}
 
-		wp_redirect( $this->client_wrapper->get_authentication_url( array( 'redirect_to' => wc_get_page_permalink( 'myaccount' ) ) ) );
+		wp_redirect( $this->client_wrapper->get_authentication_url( array( 'redirect_to' => $this->get_woocommerce_auto_redirect_to() ) ) );
 		exit;
+	}
+
+	/**
+	 * Where to return the user after a WooCommerce Auto Login.
+	 *
+	 * Honours a safe redirect_to on the request, which the checkout block's "Log in" link
+	 * sets to the checkout page. Otherwise returns to the My Account page that was asked
+	 * for, endpoint included, such as an order linked from an email.
+	 *
+	 * @return string
+	 */
+	private function get_woocommerce_auto_redirect_to() {
+		global $wp;
+
+		if ( isset( $_GET['redirect_to'] ) && is_string( $_GET['redirect_to'] ) ) {
+			$requested = wp_validate_redirect( esc_url_raw( wp_unslash( $_GET['redirect_to'] ) ), '' );
+			if ( ! empty( $requested ) ) {
+				return $requested;
+			}
+		}
+
+		if ( empty( $wp->request ) ) {
+			return wc_get_page_permalink( 'myaccount' );
+		}
+
+		$query = array_diff_key( wp_unslash( $_GET ), array( 'redirect_to' => '' ) );
+		return home_url( add_query_arg( urlencode_deep( $query ), trailingslashit( $wp->request ) ) );
 	}
 
 	/**
@@ -160,14 +188,39 @@ class OpenID_Connect_Generic_Login_Form {
 	public function replace_checkout_login_form() {
 		remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_login_form', 10 );
 
+		echo $this->make_checkout_login(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in make_checkout_login().
+	}
+
+	/**
+	 * Add the login button above the WooCommerce checkout block with Auto Login.
+	 *
+	 * The checkout block is built in the browser and doesn't run the classic checkout
+	 * hooks, so the button is added to the block's server output instead.
+	 *
+	 * @param string $block_content The checkout block's HTML.
+	 *
+	 * @return string
+	 */
+	public function add_checkout_block_login( $block_content ) {
+		return $this->make_checkout_login() . $block_content;
+	}
+
+	/**
+	 * The "Returning customer?" message and login button for the checkout page.
+	 *
+	 * Empty for logged in users, or when WooCommerce's checkout login reminder is off.
+	 *
+	 * @return string
+	 */
+	private function make_checkout_login() {
 		if ( is_user_logged_in() || 'yes' !== get_option( 'woocommerce_enable_checkout_login_reminder' ) ) {
-			return;
+			return '';
 		}
 
 		$message = '<p>' . esc_html__( 'Returning customer?', 'daggerhart-openid-connect-generic' ) . '</p>';
 		$button  = $this->make_login_button( array( 'redirect_to' => wc_get_checkout_url() ) );
 
-		echo wp_kses_post( '<div class="openid-connect-checkout-login">' . $message . $button . '</div>' );
+		return wp_kses_post( '<div class="openid-connect-checkout-login">' . $message . $button . '</div>' );
 	}
 
 	/**

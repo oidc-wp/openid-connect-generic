@@ -766,4 +766,83 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertSame( '', ob_get_clean() );
 	}
 
+	/**
+	 * Test that WooCommerce Auto Login returns to the redirect_to the checkout block's "Log in" link sets.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_honours_redirect_to() {
+		$this->define_woocommerce_functions();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET['redirect_to']       = home_url( '/checkout/' );
+
+		$this->assertSame(
+			'https://idp.example.com/authorize?redirect_to=' . rawurlencode( home_url( '/checkout/' ) ),
+			$this->get_woocommerce_auto_redirect( $this->create_woocommerce_auto_login_form() )
+		);
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login returns to the My Account endpoint that was asked for.
+	 *
+	 * An off-site redirect_to is ignored.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_returns_to_requested_endpoint() {
+		global $wp;
+
+		$this->define_woocommerce_functions( array( 'endpoint' => 'view-order' ) );
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET                      = array(
+			'redirect_to' => 'https://evil.example.com/',
+			'utm_source'  => 'order email',
+		);
+		$wp->request               = 'my-account/view-order/123';
+
+		$this->assertSame(
+			'https://idp.example.com/authorize?redirect_to=' . rawurlencode( home_url( '/my-account/view-order/123/?utm_source=order+email' ) ),
+			$this->get_woocommerce_auto_redirect( $this->create_woocommerce_auto_login_form() )
+		);
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login adds the login button above the checkout block.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_checkout_block_shows_button() {
+		$this->define_woocommerce_functions();
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub( array( 'woocommerce_login' => 'auto' ) ),
+			$this->create_woocommerce_client_wrapper(),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$block = '<div class="wp-block-woocommerce-checkout"></div>';
+
+		$output = apply_filters( 'render_block_woocommerce/checkout', $block );
+
+		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*wp-block-woocommerce-checkout/s', $output, 'Button above the block' );
+		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
+
+		// Without WooCommerce's checkout login reminder, the block is unchanged.
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );
+		$this->assertSame( $block, apply_filters( 'render_block_woocommerce/checkout', $block ) );
+
+		// Logged in users see the block unchanged.
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertSame( $block, apply_filters( 'render_block_woocommerce/checkout', $block ) );
+	}
+
 }
