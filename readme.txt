@@ -3,7 +3,7 @@ Contributors: daggerhart, tnolte
 Tags: security, login, oauth2, openidconnect, apps, authentication, autologin, sso
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 3.11.5
+Stable tag: 3.11.6
 Requires PHP: 8.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -49,6 +49,10 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 == Upgrade Notice ==
 
+= 3.11.6 =
+
+SECURITY UPDATE: Hardens account linking, and fixes logins failing with "Cannot handle token with iat prior to" when the identity provider's clock is slightly ahead.
+
 = 3.11.5 =
 
 Fixes logins failing with "Invalid state" on Pantheon and some other managed hosts after updating to 3.11.4.
@@ -62,6 +66,12 @@ SECURITY UPDATE: Hardens login and account linking. Requires PHP 8.0. If you use
 SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including JWT signature bypass and SSRF protection. Update immediately and configure JWKS endpoint in settings.
 
 == Changelog ==
+
+= 3.11.6 =
+
+* Security: Hardened account linking. An account already linked to an identity provider user is no longer linked to a different one.
+* Fix: Logins failed with "Cannot handle token with iat prior to" when the identity provider's clock was slightly ahead of the server's. Token times now allow up to 60 seconds of clock difference (#644).
+* Fix: Logins failed with "Invalid state" on WP Engine when Alternate Redirect URI was enabled. The login cookie is now named `wordpress_openid_connect_generic_browser`, which WP Engine and Pantheon pass to WordPress (#702).
 
 = 3.11.5 =
 

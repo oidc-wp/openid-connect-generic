@@ -864,27 +864,91 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An existing link to another identity is only replaced when the email is verified.
+	 * A user linked to another identity keeps that link, whatever the email claim says.
 	 *
+	 * @dataProvider existing_link_email_provider
 	 * @group ClientWrapperTests
+	 *
+	 * @param mixed $email_verified        The email_verified claim value, or null to omit it.
+	 * @param bool  $link_unverified_users Whether linking without a verified email is allowed.
 	 */
-	public function test_link_existing_user_replaces_identity_only_when_verified() {
+	public function test_link_existing_user_keeps_existing_identity( $email_verified, bool $link_unverified_users ) {
 		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
 		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'original-subject', true );
 		$user_claim = array(
 			'email'              => 'linked@example.com',
 			'preferred_username' => 'idp-user',
 		);
+		if ( null !== $email_verified ) {
+			$user_claim['email_verified'] = $email_verified;
+		}
 
-		$refused = $this->create_linking_client_wrapper( true )->create_new_user( 'new-subject', $user_claim );
-		$this->assertWPError( $refused );
-		$this->assertSame( 'link-identity-mismatch', $refused->get_error_code() );
+		$result = $this->create_linking_client_wrapper( $link_unverified_users )->create_new_user( 'new-subject', $user_claim );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'link-identity-mismatch', $result->get_error_code() );
 		$this->assertSame( 'original-subject', get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+	}
 
-		$user_claim['email_verified'] = true;
-		$linked = $this->create_linking_client_wrapper( false )->create_new_user( 'new-subject', $user_claim );
-		$this->assertInstanceOf( WP_User::class, $linked );
-		$this->assertSame( 'new-subject', get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+	/**
+	 * Email claim scenarios for a user that is already linked.
+	 *
+	 * @return array<string, array{0: mixed, 1: bool}>
+	 */
+	public function existing_link_email_provider(): array {
+		return array(
+			'verified'                  => array( true, false ),
+			'verified with opt-in'      => array( true, true ),
+			'claim missing with opt-in' => array( null, true ),
+		);
+	}
+
+	/**
+	 * A login with the identity already stored on the user still links.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_link_existing_user_with_same_identity() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'original-subject', true );
+		$user_claim = array(
+			'email'              => 'linked@example.com',
+			'email_verified'     => true,
+			'preferred_username' => 'idp-user',
+		);
+
+		$result = $this->create_linking_client_wrapper( false )->create_new_user( 'original-subject', $user_claim );
+
+		$this->assertInstanceOf( WP_User::class, $result );
+		$this->assertSame( $user_id, $result->ID );
+	}
+
+	/**
+	 * With user creation also on, a login matching a user linked to another identity
+	 * is refused rather than given a new account.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_link_existing_user_with_creation_keeps_existing_identity() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'original-subject', true );
+		$wrapper = $this->create_linking_client_wrapper( false );
+		$settings = new ReflectionProperty( OpenID_Connect_Generic_Client_Wrapper::class, 'settings' );
+		$settings->setAccessible( true );
+		$settings->getValue( $wrapper )->create_if_does_not_exist = 1;
+
+		$result = $wrapper->create_new_user(
+			'new-subject',
+			array(
+				'email'              => 'linked@example.com',
+				'email_verified'     => true,
+				'preferred_username' => 'idp-user',
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'original-subject', get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		$this->assertSame( 1, count( get_users( array( 'search' => 'linked@example.com', 'search_columns' => array( 'user_email' ) ) ) ) );
 	}
 
 	/**

@@ -130,11 +130,12 @@ class OpenID_Connect_Generic_Client {
 	/**
 	 * Default name of the cookie that identifies the browser that started a login.
 	 *
-	 * Managed hosts such as Pantheon only pass cookies with WordPress-style names to PHP.
+	 * Managed hosts such as WP Engine and Pantheon strip most cookies from cacheable requests,
+	 * but pass cookies whose names start with `wordpress_` to PHP.
 	 *
 	 * @var string
 	 */
-	const BROWSER_COOKIE = 'wp-openid_connect_generic_browser';
+	const BROWSER_COOKIE = 'wordpress_openid_connect_generic_browser';
 
 	/**
 	 * Allow HTTP requests to internal/private network endpoints.
@@ -943,7 +944,7 @@ class OpenID_Connect_Generic_Client {
 		if ( ! isset( $id_token_claim['exp'] ) ) {
 			return new WP_Error( 'missing-exp', __( 'Token missing expiration claim.', 'daggerhart-openid-connect-generic' ), $id_token_claim );
 		}
-		if ( time() >= $id_token_claim['exp'] ) {
+		if ( time() - OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW >= $id_token_claim['exp'] ) {
 			return new WP_Error( 'token-expired', __( 'Token has expired.', 'daggerhart-openid-connect-generic' ), $id_token_claim );
 		}
 

@@ -271,4 +271,54 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_Error::class, $result, 'Should fail with wrong issuer' );
 		$this->assertEquals( 'invalid-iss', $result->get_error_code() );
 	}
+
+	/**
+	 * Token times within the allowed clock skew are accepted; times beyond it are rejected.
+	 *
+	 * @dataProvider clock_skew_provider
+	 *
+	 * @param array $times Time claims relative to now (seconds).
+	 * @param bool  $valid Whether the token should validate.
+	 */
+	public function test_jwt_validation_allows_clock_skew( $times, $valid ) {
+		$now = time();
+		$payload = array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+		foreach ( $times as $claim => $offset ) {
+			$payload[ $claim ] = $now + $offset;
+		}
+
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $payload ) );
+
+		if ( $valid ) {
+			$this->assertIsArray( $result );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+		}
+
+		// The library's shared leeway is restored for other code using it.
+		$this->assertSame( 0, JWT::$leeway );
+	}
+
+	/**
+	 * Data provider for test_jwt_validation_allows_clock_skew.
+	 *
+	 * @return array
+	 */
+	public function clock_skew_provider() {
+		return array(
+			'iat slightly in the future'   => array( array( 'iat' => 30 ), true ),
+			'iat far in the future'        => array( array( 'iat' => 300 ), false ),
+			'nbf slightly in the future'   => array( array( 'nbf' => 30 ), true ),
+			'exp slightly in the past'     => array( array( 'exp' => -30, 'iat' => -3600 ), true ),
+			'exp well in the past'         => array( array( 'exp' => -300, 'iat' => -3600 ), false ),
+		);
+	}
 }
