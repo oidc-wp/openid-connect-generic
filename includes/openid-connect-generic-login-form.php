@@ -220,7 +220,7 @@ class OpenID_Connect_Generic_Login_Form {
 		$message = '<p>' . esc_html__( 'Returning customer?', 'daggerhart-openid-connect-generic' ) . '</p>';
 		$button  = $this->make_login_button( array( 'redirect_to' => wc_get_checkout_url() ) );
 
-		return wp_kses_post( '<div class="openid-connect-checkout-login">' . $message . $button . '</div>' );
+		return wp_kses_post( '<div class="openid-connect-woocommerce-login openid-connect-checkout-login">' . $message . $button . '</div>' );
 	}
 
 	/**
@@ -375,7 +375,7 @@ HTML;
 		// At the top of the form the divider goes under the button, at the bottom it goes above.
 		$output = 'woocommerce_login_form_start' === current_action() ? $button . $divider : $divider . $button;
 
-		echo wp_kses_post( $output );
+		echo wp_kses_post( '<div class="openid-connect-woocommerce-login">' . $output . '</div>' );
 	}
 
 	/**

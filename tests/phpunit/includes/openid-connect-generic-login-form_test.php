@@ -471,6 +471,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*openid-connect-login-divider/s', $output, 'Divider should be under the button' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_end' ) );
 	}
@@ -494,6 +495,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertMatchesRegularExpression( '/openid-connect-login-divider.*openid-connect-login-button/s', $output, 'Divider should be above the button' );
 
 		ob_start();
@@ -755,6 +757,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
 		$this->assertStringNotContainsString( 'woocommerce-form-login', $output, 'No username or password fields' );
 
@@ -833,6 +836,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = apply_filters( 'render_block_woocommerce/checkout', $block );
 
 		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*wp-block-woocommerce-checkout/s', $output, 'Button above the block' );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
