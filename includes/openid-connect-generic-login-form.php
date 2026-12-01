@@ -48,11 +48,11 @@ class OpenID_Connect_Generic_Login_Form {
 	private $icon_used = false;
 
 	/**
-	 * Whether the "or" divider has been printed on this page.
+	 * Whether a WooCommerce login button has been printed on this page.
 	 *
 	 * @var bool
 	 */
-	private $divider_used = false;
+	private $woocommerce_button_used = false;
 
 	/**
 	 * The class constructor.
@@ -95,9 +95,10 @@ class OpenID_Connect_Generic_Login_Form {
 			add_filter( 'woocommerce_logout_default_redirect_url', array( $login_form, 'woocommerce_logout_redirect_url' ) );
 			add_action( 'woocommerce_before_checkout_form', array( $login_form, 'replace_checkout_login_form' ), 9 );
 			add_filter( 'render_block_woocommerce/checkout', array( $login_form, 'add_checkout_block_login' ) );
+			add_action( 'wp_footer', array( $login_form, 'print_woocommerce_styles' ) );
 		} elseif ( in_array( $settings->woocommerce_login, array( 'start', 'end' ), true ) ) {
 			add_action( 'woocommerce_login_form_' . $settings->woocommerce_login, array( $login_form, 'print_login_button' ) );
-			add_action( 'wp_footer', array( $login_form, 'print_divider_styles' ) );
+			add_action( 'wp_footer', array( $login_form, 'print_woocommerce_styles' ) );
 		}
 
 		$login_form->handle_redirect_login_type_auto();
@@ -216,6 +217,8 @@ class OpenID_Connect_Generic_Login_Form {
 		if ( is_user_logged_in() || 'yes' !== get_option( 'woocommerce_enable_checkout_login_reminder' ) ) {
 			return '';
 		}
+
+		$this->woocommerce_button_used = true;
 
 		$message = '<p>' . esc_html__( 'Returning customer?', 'daggerhart-openid-connect-generic' ) . '</p>';
 		$button  = $this->make_login_button( array( 'redirect_to' => wc_get_checkout_url() ) );
@@ -367,7 +370,7 @@ HTML;
 	 * @return void
 	 */
 	public function print_login_button() {
-		$this->divider_used = true;
+		$this->woocommerce_button_used = true;
 
 		$divider = '<div class="openid-connect-login-divider"><span>' . esc_html__( 'or', 'daggerhart-openid-connect-generic' ) . '</span></div>';
 		$button  = $this->make_login_button( array( 'redirect_to' => get_permalink() ) );
@@ -379,15 +382,22 @@ HTML;
 	}
 
 	/**
-	 * Print the CSS for the "or" divider.
+	 * Print the default CSS for the WooCommerce login buttons and the "or" divider.
+	 *
+	 * The button gets a plain outlined button shape in the link colour, so it looks like a
+	 * button on pages where the theme doesn't style it, such as above the checkout block.
+	 * The button rules use :where(), so any theme rule for the button overrides them.
 	 *
 	 * @return void
 	 */
-	public function print_divider_styles() {
-		if ( ! $this->divider_used ) {
+	public function print_woocommerce_styles() {
+		if ( ! $this->woocommerce_button_used ) {
 			return;
 		}
-		echo '<style id="openid-connect-login-divider">.openid-connect-login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-login-divider::before,.openid-connect-login-divider::after{content:"";flex:1;border-top:1px solid #ddd}</style>';
+		echo '<style id="openid-connect-woocommerce-login">'
+			. ':where(.openid-connect-woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
+			. '.openid-connect-login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-login-divider::before,.openid-connect-login-divider::after{content:"";flex:1;border-top:1px solid #ddd}'
+			. '</style>';
 	}
 
 	/**

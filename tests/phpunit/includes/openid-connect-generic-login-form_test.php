@@ -484,6 +484,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	public function test_woocommerce_login_at_end() {
 		$settings = $this->create_settings_stub( array(
 			'woocommerce_login' => 'end',
+			'login_button_icon' => '',
 		) );
 
 		// Only the plugin's footer output is under test; core's wp_footer callbacks emit deprecation notices.
@@ -500,7 +501,9 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		ob_start();
 		do_action( 'wp_footer' );
-		$this->assertStringContainsString( '.openid-connect-login-divider', ob_get_clean() );
+		$styles = ob_get_clean();
+		$this->assertStringContainsString( '.openid-connect-login-divider', $styles );
+		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
 	}
 
@@ -826,8 +829,15 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	public function test_woocommerce_auto_login_checkout_block_shows_button() {
 		$this->define_woocommerce_functions();
 		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		// Only the plugin's footer output is under test; core's wp_footer callbacks emit deprecation notices.
+		remove_all_actions( 'wp_footer' );
 		OpenID_Connect_Generic_Login_Form::register(
-			$this->create_settings_stub( array( 'woocommerce_login' => 'auto' ) ),
+			$this->create_settings_stub(
+				array(
+					'woocommerce_login' => 'auto',
+					'login_button_icon' => '',
+				)
+			),
 			$this->create_woocommerce_client_wrapper(),
 			$this->createMock( OpenID_Connect_Generic_Client::class )
 		);
@@ -838,6 +848,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*wp-block-woocommerce-checkout/s', $output, 'Button above the block' );
 		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
+
+		ob_start();
+		do_action( 'wp_footer' );
+		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', ob_get_clean(), 'Default button styles' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
 		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );
