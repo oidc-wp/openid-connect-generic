@@ -249,7 +249,8 @@ class OpenID_Connect_Generic_Settings_Page {
 				', ',
 				array_map(
 					function ( $key ) {
-						return '<code>' . esc_html( "'" . $key . "'" ) . '</code>';
+						// The quotes stay outside esc_html(), whose escaping of ' differs between WordPress versions.
+						return "<code>'" . esc_html( $key ) . "'</code>";
 					},
 					$keys
 				)
