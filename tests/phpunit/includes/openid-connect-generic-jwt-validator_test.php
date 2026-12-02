@@ -816,7 +816,13 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$state['retry_at'] = time() + 1200;
 		update_option( $option_name, $state, false );
 
+		// The constructor replaces the plugin instance, so put the running one back afterwards.
+		$previous = OpenID_Connect_Generic::instance();
 		$plugin = new OpenID_Connect_Generic( new OpenID_Connect_Generic_Option_Settings( array() ), $this->logger );
+		$instance = new ReflectionProperty( OpenID_Connect_Generic::class, '_instance' );
+		$instance->setAccessible( true );
+		$instance->setValue( null, $previous );
+
 		$this->assertSame( array( 'saved' => 1 ), $plugin->reset_jwks_retry_wait( array( 'saved' => 1 ) ) );
 
 		$state = get_option( $option_name );
