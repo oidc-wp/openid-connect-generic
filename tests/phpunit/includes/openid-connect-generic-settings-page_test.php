@@ -810,7 +810,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertSame( 1, preg_match( '#<code>OIDC_CLIENT_ID</code></td>\s*<td>Client ID</td>\s*<td>Text</td>\s*<td>Yes</td>#', $help ) );
 		$this->assertSame( 1, preg_match( '#<code>OIDC_CLIENT_SCOPE</code></td>.*?<td>&mdash;</td>#s', $help ) );
 		$this->assertSame( 1, preg_match( '#<code>OIDC_ENFORCE_PRIVACY</code></td>\s*<td>[^<]+</td>\s*<td>1 or 0</td>#', $help ) );
-		$this->assertSame( 1, preg_match( '~<code>OIDC_LOGIN_TYPE</code></td>\s*<td>[^<]+</td>\s*<td>One of <code>&#039;button&#039;</code>, <code>&#039;auto&#039;</code>~', $help ) );
+		$this->assertSame( 1, preg_match( '~<code>OIDC_LOGIN_TYPE</code></td>\s*<td>[^<]+</td>\s*<td>One of <code>\'button\'</code>, <code>\'auto\'</code>~', $help ) );
 
 		$this->assertStringNotContainsString( 'constant-id', $help );
 		$this->assertStringNotContainsString( 'constant-secret', $help );
