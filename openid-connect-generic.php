@@ -175,6 +175,9 @@ class OpenID_Connect_Generic {
 		// Allow altering the settings.
 		$this->settings = apply_filters( 'openid-connect-generic-settings', $this->settings );
 
+		// A login button preview from the settings page changes settings for this request only.
+		$preview = OpenID_Connect_Generic_Login_Preview::maybe_start( $this->settings );
+
 		$this->client = new OpenID_Connect_Generic_Client(
 			$this->settings->client_id,
 			$this->settings->client_secret,
@@ -205,7 +208,10 @@ class OpenID_Connect_Generic {
 		// Add actions to our scheduled cron jobs.
 		add_action( 'openid-connect-generic-cron-daily', array( $this, 'cron_states_garbage_collection' ) );
 
-		$this->upgrade();
+		// Never run upgrades, which can save settings, while settings are changed for a preview.
+		if ( ! $preview ) {
+			$this->upgrade();
+		}
 
 		if ( is_admin() ) {
 			OpenID_Connect_Generic_Settings_Page::register( $this->settings, $this->logger );
@@ -651,21 +657,21 @@ class OpenID_Connect_Generic {
 			// Default settings values.
 			array(
 				// OAuth client settings.
-				'login_type'           => defined( 'OIDC_LOGIN_TYPE' ) ? OIDC_LOGIN_TYPE : 'button',
+				'login_type'           => 'button',
 				'login_button_text'    => '',
 				'login_button_icon'    => '',
-				'woocommerce_login'    => defined( 'OIDC_WOOCOMMERCE_LOGIN' ) ? OIDC_WOOCOMMERCE_LOGIN : '',
-				'client_id'            => defined( 'OIDC_CLIENT_ID' ) ? OIDC_CLIENT_ID : '',
-				'client_secret'        => defined( 'OIDC_CLIENT_SECRET' ) ? OIDC_CLIENT_SECRET : '',
-				'scope'                => defined( 'OIDC_CLIENT_SCOPE' ) ? OIDC_CLIENT_SCOPE : '',
-				'endpoint_login'       => defined( 'OIDC_ENDPOINT_LOGIN_URL' ) ? OIDC_ENDPOINT_LOGIN_URL : '',
-				'endpoint_userinfo'    => defined( 'OIDC_ENDPOINT_USERINFO_URL' ) ? OIDC_ENDPOINT_USERINFO_URL : '',
-				'endpoint_token'       => defined( 'OIDC_ENDPOINT_TOKEN_URL' ) ? OIDC_ENDPOINT_TOKEN_URL : '',
-				'endpoint_end_session' => defined( 'OIDC_ENDPOINT_LOGOUT_URL' ) ? OIDC_ENDPOINT_LOGOUT_URL : '',
-				'endpoint_jwks'        => defined( 'OIDC_ENDPOINT_JWKS_URL' ) ? OIDC_ENDPOINT_JWKS_URL : '',
-				'issuer'               => defined( 'OIDC_ISSUER' ) ? OIDC_ISSUER : '',
+				'woocommerce_login'    => '',
+				'client_id'            => '',
+				'client_secret'        => '',
+				'scope'                => '',
+				'endpoint_login'       => '',
+				'endpoint_userinfo'    => '',
+				'endpoint_token'       => '',
+				'endpoint_end_session' => '',
+				'endpoint_jwks'        => '',
+				'issuer'               => '',
 				'jwks_cache_ttl'       => 3600,
-				'acr_values'           => defined( 'OIDC_ACR_VALUES' ) ? OIDC_ACR_VALUES : '',
+				'acr_values'           => '',
 
 				// Non-standard settings.
 				'no_sslverify'           => 0,
@@ -677,22 +683,22 @@ class OpenID_Connect_Generic {
 				'displayname_format'     => '',
 				'identify_with_username' => false,
 				'state_time_limit'       => 180,
-				'enable_pkce'            => defined( 'OIDC_ENABLE_PKCE' ) ? intval( OIDC_ENABLE_PKCE ) : 1,
+				'enable_pkce'            => 1,
 
 				// Plugin settings.
-				'enforce_privacy'          => defined( 'OIDC_ENFORCE_PRIVACY' ) ? intval( OIDC_ENFORCE_PRIVACY ) : 0,
-				'password_login'           => defined( 'OIDC_PASSWORD_LOGIN' ) ? OIDC_PASSWORD_LOGIN : '',
-				'password_login_roles'     => defined( 'OIDC_PASSWORD_LOGIN_ROLES' ) ? (array) OIDC_PASSWORD_LOGIN_ROLES : array( 'subscriber', 'customer' ),
+				'enforce_privacy'          => 0,
+				'password_login'           => '',
+				'password_login_roles'     => array( 'subscriber', 'customer' ),
 				'alternate_redirect_uri'   => 0,
 				'token_refresh_enable'     => 1,
-				'link_existing_users'      => defined( 'OIDC_LINK_EXISTING_USERS' ) ? intval( OIDC_LINK_EXISTING_USERS ) : 0,
-				'link_unverified_users'    => defined( 'OIDC_LINK_UNVERIFIED_USERS' ) ? intval( OIDC_LINK_UNVERIFIED_USERS ) : 0,
-				'create_if_does_not_exist' => defined( 'OIDC_CREATE_IF_DOES_NOT_EXIST' ) ? intval( OIDC_CREATE_IF_DOES_NOT_EXIST ) : 1,
-				'redirect_user_back'       => defined( 'OIDC_REDIRECT_USER_BACK' ) ? intval( OIDC_REDIRECT_USER_BACK ) : 0,
-				'redirect_on_logout'       => defined( 'OIDC_REDIRECT_ON_LOGOUT' ) ? intval( OIDC_REDIRECT_ON_LOGOUT ) : 1,
-				'backchannel_logout'       => defined( 'OIDC_BACKCHANNEL_LOGOUT' ) ? intval( OIDC_BACKCHANNEL_LOGOUT ) : 0,
-				'enable_logging'           => defined( 'OIDC_ENABLE_LOGGING' ) ? intval( OIDC_ENABLE_LOGGING ) : 0,
-				'log_limit'                => defined( 'OIDC_LOG_LIMIT' ) ? intval( OIDC_LOG_LIMIT ) : 1000,
+				'link_existing_users'      => 0,
+				'link_unverified_users'    => 0,
+				'create_if_does_not_exist' => 1,
+				'redirect_user_back'       => 0,
+				'redirect_on_logout'       => 1,
+				'backchannel_logout'       => 0,
+				'enable_logging'           => 0,
+				'log_limit'                => 1000,
 			)
 		);
 

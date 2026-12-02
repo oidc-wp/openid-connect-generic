@@ -258,7 +258,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			$settings_page,
 			'populate_settings_from_discovery',
 			array( $discovery )
-		);
+		)['populated'];
 
 		// Verify returned list of populated fields.
 		$this->assertContains( 'endpoint_login', $populated );
@@ -273,6 +273,38 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertEquals( 'https://example.com/userinfo', $settings->endpoint_userinfo );
 		$this->assertEquals( 'https://example.com/jwks.json', $settings->endpoint_jwks );
 		$this->assertEquals( 'https://example.com/logout', $settings->endpoint_end_session );
+	}
+
+	/**
+	 * The discovery import leaves settings set by constants alone, and says which (#721).
+	 *
+	 * @group SettingsPageTests
+	 * @group DiscoveryTests
+	 */
+	public function test_populate_settings_from_discovery_skips_constants() {
+		$settings      = new OpenID_Connect_Generic_Test_Settings_With_Constants( array( 'OIDC_ENDPOINT_LOGIN_URL' => 'https://constant.example.com/auth' ) );
+		$settings_page = new OpenID_Connect_Generic_Settings_Page( $settings, $this->createMock( OpenID_Connect_Generic_Option_Logger::class ) );
+
+		$result = $this->call_private_method(
+			$settings_page,
+			'populate_settings_from_discovery',
+			array(
+				array(
+					'authorization_endpoint' => 'https://example.com/auth',
+					'token_endpoint'         => 'https://example.com/token',
+				),
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'populated' => array( 'endpoint_token' ),
+				'skipped'   => array( 'OIDC_ENDPOINT_LOGIN_URL' ),
+			),
+			$result
+		);
+		$this->assertSame( 'https://constant.example.com/auth', $settings->endpoint_login );
+		$this->assertSame( 'https://example.com/token', $settings->endpoint_token );
 	}
 
 	/**
@@ -297,7 +329,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			$settings_page,
 			'populate_settings_from_discovery',
 			array( $discovery )
-		);
+		)['populated'];
 
 		// Should only populate fields that exist.
 		$this->assertContains( 'endpoint_login', $populated );
@@ -329,41 +361,553 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Helper to create settings page instance.
+	 * Render the settings page.
 	 *
-	 * @return OpenID_Connect_Generic_Settings_Page
+	 * @param OpenID_Connect_Generic_Settings_Page $settings_page The settings page.
+	 *
+	 * @return string
 	 */
-	private function create_settings_page() {
-		$settings = new OpenID_Connect_Generic_Option_Settings( array() );
-		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
-		return new OpenID_Connect_Generic_Settings_Page( $settings, $logger );
+	private function render_settings_page( $settings_page ) {
+		// As on a real request for the page, which get_admin_page_title() reads for the heading.
+		$GLOBALS['plugin_page'] = 'openid-connect-generic-settings';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$settings_page->admin_init();
+		ob_start();
+		$settings_page->settings_page();
+		return ob_get_clean();
 	}
 
 	/**
-	 * Test that WooCommerce Login is locked and shows the constant's value when OIDC_WOOCOMMERCE_LOGIN is set.
+	 * Get the HTML of one tab's panel inside the settings form.
+	 *
+	 * @param string $output The settings page HTML.
+	 * @param string $tab    The tab ID.
+	 *
+	 * @return string
+	 */
+	private function get_tab_panel( $output, $tab ) {
+		$start = strpos( $output, 'id="oidc-tab-' . $tab . '"' );
+		$this->assertNotFalse( $start, "The {$tab} tab has a panel." );
+		$end = strpos( $output, 'class="oidc-tab-panel"', $start );
+		return false === $end ? substr( $output, $start ) : substr( $output, $start, $end - $start );
+	}
+
+	/**
+	 * Every tab's settings are in one form, so saving never clears the settings on other tabs.
 	 *
 	 * @group SettingsPageTests
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
 	 */
-	public function test_woocommerce_login_field_locked_by_constant() {
-		update_option( OpenID_Connect_Generic_Option_Settings::OPTION_NAME, array( 'woocommerce_login' => 'end' ) );
-		define( 'OIDC_WOOCOMMERCE_LOGIN', 'auto' );
+	public function test_settings_page_tabs_share_one_form() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
 
+		$this->assertSame( 1, substr_count( $output, 'action="options.php"' ) );
+		foreach ( array( 'connection', 'urls', 'login', 'users', 'privacy', 'advanced', 'logs' ) as $tab ) {
+			$this->assertStringContainsString( 'data-oidc-tab="' . $tab . '"', $output );
+		}
+
+		$form = substr( $output, strpos( $output, 'action="options.php"' ) );
+		$form = substr( $form, 0, strpos( $form, '</form>' ) );
+		foreach ( array( 'client_id', 'login_type', 'login_button_text', 'woocommerce_login', 'identity_key', 'link_existing_users', 'backchannel_logout', 'enforce_privacy', 'password_login', 'no_sslverify', 'log_limit' ) as $key ) {
+			$this->assertStringContainsString( 'id="' . $key . '"', $form, "{$key} is in the settings form." );
+		}
+	}
+
+	/**
+	 * Settings are grouped into the tab they belong to.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_groups_settings_into_tabs() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$expected = array(
+			'connection' => array( 'client_id', 'client_secret', 'scope', 'acr_values', 'endpoint_login', 'endpoint_token', 'endpoint_userinfo', 'endpoint_end_session', 'endpoint_jwks', 'issuer', 'jwks_cache_ttl', 'alternate_redirect_uri' ),
+			'urls'       => array( 'redirect_uri', 'post_logout_redirect', 'post_logout_redirect_woocommerce', 'backchannel_logout_url', 'login_link' ),
+			'login'      => array( 'login_type', 'login_button_text', 'login_button_icon', 'woocommerce_login', 'password_login' ),
+			'users'      => array( 'identity_key', 'identify_with_username', 'link_existing_users', 'link_unverified_users', 'create_if_does_not_exist', 'nickname_key', 'email_format', 'displayname_format', 'redirect_user_back', 'token_refresh_enable', 'backchannel_logout', 'redirect_on_logout' ),
+			'privacy'    => array( 'enforce_privacy' ),
+			'advanced'   => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce', 'no_sslverify', 'allow_internal_idp' ),
+			'logs'       => array( 'enable_logging', 'log_limit' ),
+		);
+
+		foreach ( $expected as $tab => $keys ) {
+			$panel = $this->get_tab_panel( $output, $tab );
+			foreach ( $expected as $other_tab => $other_keys ) {
+				foreach ( $other_keys as $key ) {
+					if ( $other_tab === $tab ) {
+						$this->assertStringContainsString( 'id="' . $key . '"', $panel, "{$key} is on the {$tab} tab." );
+					} else {
+						$this->assertStringNotContainsString( 'id="' . $key . '"', $panel, "{$key} is not on the {$tab} tab." );
+					}
+				}
+			}
+		}
+
+		$this->assertStringContainsString( 'oidc-login-preview', $this->get_tab_panel( $output, 'login' ) );
+		$this->assertStringContainsString( 'password_login_roles', $this->get_tab_panel( $output, 'login' ) );
+		$this->assertStringContainsString( '[openid_connect_generic_login_button]', $this->get_tab_panel( $output, 'login' ) );
+		$this->assertStringContainsString( '<h2>Endpoints</h2>', $this->get_tab_panel( $output, 'connection' ) );
+		$this->assertStringContainsString( '<h2>Profile</h2>', $this->get_tab_panel( $output, 'users' ) );
+		$this->assertStringContainsString( '<h2>Sessions</h2>', $this->get_tab_panel( $output, 'users' ) );
+
+		$advanced = $this->get_tab_panel( $output, 'advanced' );
+		$this->assertStringContainsString( '<h2>Development</h2>', $advanced );
+		$this->assertStringContainsString( 'for local development only', $advanced );
+		$this->assertLessThan( strpos( $advanced, 'id="no_sslverify"' ), strpos( $advanced, '<h2>Development</h2>' ) );
+		$this->assertLessThan( strpos( $advanced, '<h2>Development</h2>' ), strpos( $advanced, 'id="enable_pkce"' ) );
+
+		$urls = $this->get_tab_panel( $output, 'urls' );
+		$this->assertStringContainsString( 'value="' . esc_attr( admin_url( 'admin-ajax.php?action=openid-connect-authorize' ) ) . '"', $urls );
+		$this->assertStringContainsString( 'value="' . esc_attr( admin_url( 'admin-ajax.php?action=openid-connect-backchannel-logout' ) ) . '"', $urls );
+		$this->assertStringContainsString( 'force_redirect=1', $urls );
+	}
+
+	/**
+	 * The preview frame gets a nonced URL for each page that can be previewed, and runs no scripts.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_preview_urls() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$this->assertSame( 1, preg_match( '/data-oidc-preview-urls="([^"]*)"/', $output, $matches ) );
+		$urls = json_decode( html_entity_decode( $matches[1] ), true );
+
+		$this->assertSame( array( 'login', 'shortcode' ), array_keys( $urls ), 'My Account needs WooCommerce.' );
+		$this->assertStringContainsString( '_wpnonce=', $urls['login'] );
+		$this->assertStringContainsString( 'data-oidc-preview-view="login"', $output );
+		$this->assertStringNotContainsString( 'data-oidc-preview-view="myaccount"', $output );
+		$this->assertStringContainsString( 'sandbox="allow-same-origin"', $output );
+		$this->assertStringContainsString( 'data-oidc-preview-scheme="light"', $output );
+		$this->assertStringContainsString( 'data-oidc-preview-scheme="dark"', $output );
+	}
+
+	/**
+	 * Settings are shown in the order of the layout: the endpoints in the order a discovery document lists them.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_orders_settings_by_layout() {
+		$output     = $this->render_settings_page( $this->create_settings_page() );
+		$connection = $this->get_tab_panel( $output, 'connection' );
+
+		$order = array( 'client_id', 'client_secret', 'scope', 'acr_values', 'endpoint_login', 'endpoint_token', 'endpoint_userinfo', 'endpoint_end_session', 'endpoint_jwks', 'issuer', 'jwks_cache_ttl', 'alternate_redirect_uri' );
+		$found = array();
+		foreach ( $order as $key ) {
+			$found[] = strpos( $connection, 'id="' . $key . '"' );
+		}
+		$sorted = $found;
+		sort( $sorted );
+		$this->assertSame( $sorted, $found );
+	}
+
+	/**
+	 * The Connection tab starts with the Quick Setup discovery import, then the Redirect URI to copy, outside the settings form.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_connection_starts_with_quick_setup() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$redirect  = strpos( $output, 'id="connection_redirect_uri"' );
+		$discovery = strpos( $output, 'name="oidc_discovery_url"' );
+		$form      = strpos( $output, 'action="options.php"' );
+
+		$this->assertNotFalse( $discovery );
+		$this->assertLessThan( $redirect, $discovery );
+		$this->assertLessThan( $form, $redirect );
+		$this->assertStringContainsString( 'data-oidc-tab-panel="connection">', substr( $output, 0, $discovery ) );
+	}
+
+	/**
+	 * The URLs tab lists each address users come back to after logging out, for the saved settings.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_lists_post_logout_redirects() {
+		$login_page = add_query_arg(
+			array(
+				'loggedout' => 'true',
+				'wp_lang'   => get_user_locale(),
+			),
+			wp_login_url()
+		);
+
+		foreach ( array( 'button', 'shortcode' ) as $login_type ) {
+			$urls = $this->create_settings_page( array( 'login_type' => $login_type ) )->get_urls();
+			$this->assertSame( $login_page, $urls['post_logout_redirect']['url'] );
+			$this->assertSame( home_url( '/my-account/' ), $urls['post_logout_redirect_woocommerce']['url'] );
+		}
+
+		$urls = $this->create_settings_page(
+			array(
+				'login_type'        => 'auto',
+				'woocommerce_login' => 'auto',
+			)
+		)->get_urls();
+		$this->assertSame( home_url(), $urls['post_logout_redirect']['url'] );
+		$this->assertSame( home_url( '/' ), $urls['post_logout_redirect_woocommerce']['url'] );
+
+		// The wildcard advice comes once, after the last of the addresses.
+		$this->assertStringNotContainsString( trailingslashit( home_url() ) . '*', $urls['post_logout_redirect']['description'] );
+		$this->assertStringContainsString( trailingslashit( home_url() ) . '*', $urls['post_logout_redirect_woocommerce']['description'] );
+
+		$urls = $this->create_settings_page( array(), false )->get_urls();
+		$this->assertArrayNotHasKey( 'post_logout_redirect_woocommerce', $urls, 'Only with WooCommerce.' );
+		$this->assertStringContainsString( trailingslashit( home_url() ) . '*', $urls['post_logout_redirect']['description'] );
+	}
+
+	/**
+	 * Settings the layout places by key go to their section once the plugin has them, and are skipped until then.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_layout_places_settings_by_key() {
 		$settings_page = $this->create_settings_page();
-		$fields        = $this->call_private_method( $settings_page, 'get_settings_fields' );
-		$field         = $fields['woocommerce_login'];
-		$field['key']  = 'woocommerce_login';
-		$field['name'] = 'openid_connect_generic_settings[woocommerce_login]';
-		$this->assertTrue( $field['disabled'] );
+
+		$arranged = $this->call_private_method(
+			$settings_page,
+			'arrange_fields',
+			array(
+				array(
+					'extra_setting'      => array( 'section' => 'extra_settings' ),
+					'backchannel_logout' => array( 'section' => 'user_settings' ),
+					'password_login'     => array( 'section' => 'authorization_settings' ),
+					'client_id'          => array( 'section' => 'client_settings' ),
+				),
+			)
+		);
+
+		$this->assertSame( array( 'client_id', 'password_login', 'backchannel_logout', 'extra_setting' ), array_keys( $arranged ) );
+		$this->assertSame( 'session_settings', $arranged['backchannel_logout']['section'] );
+		$this->assertSame( 'login_settings', $arranged['password_login']['section'] );
+		$this->assertSame( 'extra_settings', $arranged['extra_setting']['section'] );
+	}
+
+	/**
+	 * The Identity Key setting is labelled Username Key, since it sets the username, not the user's identity (#714).
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_identity_key_is_labelled_username_key() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+		$users  = $this->get_tab_panel( $output, 'users' );
+
+		$this->assertStringContainsString( '<th scope="row">Username Key</th>', $users );
+		$this->assertStringContainsString( 'identity is always the sub claim.', $users );
+		$this->assertStringNotContainsString( 'Identity Key', $output );
+	}
+
+	/**
+	 * Every checkbox has clickable text beside it saying what ticking it turns on.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_checkboxes_have_labels() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$this->assertSame( 1, preg_match( '/<label for="enforce_privacy">\s*<input type="checkbox"\s+id="enforce_privacy"[^>]*>\s*Only show the site to logged in users\s*<\/label>/', $output ) );
+		$this->assertSame( 0, preg_match( '/<input type="checkbox"\s+id="[^"]*"[^>]*>\s*<p class="description">/', $output ), 'No checkbox is missing its label.' );
+	}
+
+	/**
+	 * Every address to copy has a copy button for it, hidden until the script shows it.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_urls_have_copy_buttons() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		foreach ( array( 'connection_redirect_uri', 'redirect_uri', 'post_logout_redirect', 'post_logout_redirect_woocommerce', 'backchannel_logout_url', 'login_link' ) as $key ) {
+			$this->assertSame( 1, preg_match( '/<button type="button"\s+class="button oidc-copy-button"\s+aria-controls="' . $key . '"[^>]*\bhidden>/', $output ), "{$key} has a copy button." );
+		}
+	}
+
+	/**
+	 * The Client Secret is a password field with a reveal button, so it's hidden until clicked.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_client_secret_is_hidden_until_revealed() {
+		$output = $this->render_settings_page( $this->create_settings_page( array( 'client_secret' => 'stored-secret' ) ) );
+
+		$this->assertSame( 1, preg_match( '/<input type="password"\s+id="client_secret"[^>]*>/', $output, $matches ) );
+		$this->assertStringContainsString( 'value="stored-secret"', $matches[0] );
+		$this->assertStringContainsString( 'autocomplete="off"', $matches[0] );
+		$this->assertStringContainsString( 'data-1p-ignore="true"', $matches[0] );
+		$this->assertStringContainsString( 'data-lpignore="true"', $matches[0] );
+		$this->assertStringContainsString( 'data-bwignore="true"', $matches[0] );
+		$this->assertStringContainsString( 'class="button oidc-secret-toggle"', $output );
+		$this->assertStringContainsString( 'aria-controls="client_secret"', $output );
+	}
+
+	/**
+	 * A Client Secret set by a constant is never printed in the page, and has no reveal button.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_client_secret_set_by_constant_is_not_output() {
+		$settings_page = $this->create_settings_page( array( 'client_secret' => 'constant-secret' ) );
 
 		ob_start();
-		$settings_page->do_select( $field );
+		$settings_page->do_secret_field(
+			array(
+				'key'         => 'client_secret',
+				'name'        => 'openid_connect_generic_settings[client_secret]',
+				'description' => '',
+				'disabled'    => true,
+			)
+		);
 		$output = ob_get_clean();
 
-		$this->assertMatchesRegularExpression( '/<select\s[^>]*name="openid_connect_generic_settings\[woocommerce_login\]"\s+disabled\s*>/', $output );
-		$this->assertMatchesRegularExpression( '/<option value="auto"\s+selected=\'selected\'>/', $output );
+		$this->assertStringNotContainsString( 'constant-secret', $output );
+		$this->assertStringContainsString( 'value="secret"', $output, 'A stand-in shows the secret is set.' );
+		$this->assertStringNotContainsString( 'name=', $output );
+		$this->assertStringNotContainsString( 'oidc-secret-toggle', $output );
+		$this->assertStringContainsString( 'disabled', $output );
+
+		// An empty secret looks empty.
+		$settings_page = $this->create_settings_page( array( 'client_secret' => '' ) );
+		ob_start();
+		$settings_page->do_secret_field(
+			array(
+				'key'         => 'client_secret',
+				'name'        => 'openid_connect_generic_settings[client_secret]',
+				'description' => '',
+				'disabled'    => true,
+			)
+		);
+		$this->assertStringContainsString( 'value=""', ob_get_clean() );
+	}
+
+	/**
+	 * The URLs tab only shows addresses: saving never stores them as settings.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_urls_are_not_saved() {
+		$settings_page = $this->create_settings_page();
+		$output        = $this->render_settings_page( $settings_page );
+
+		$this->assertSame( 0, preg_match( '/name="[^"]*\\[(redirect_uri|post_logout_redirect|post_logout_redirect_woocommerce|backchannel_logout_url|login_link)\\]"/', $output ) );
+
+		$saved = $settings_page->sanitize_settings( array( 'redirect_uri' => 'https://attacker.example/' ) );
+		$this->assertArrayNotHasKey( 'redirect_uri', $saved );
+	}
+
+	/**
+	 * A section another plugin adds to the page gets a tab of its own, so it doesn't disappear.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_other_sections_get_a_tab() {
+		$settings_page = $this->create_settings_page();
+		add_settings_section( 'extra_settings', 'Extra Settings', '__return_false', 'openid-connect-generic-settings' );
+		add_settings_field( 'extra_field', 'Extra Field', array( $this, 'print_extra_field' ), 'openid-connect-generic-settings', 'extra_settings' );
+
+		$output = $this->render_settings_page( $settings_page );
+
+		global $wp_settings_sections, $wp_settings_fields;
+		unset( $wp_settings_sections['openid-connect-generic-settings'], $wp_settings_fields['openid-connect-generic-settings'] );
+
+		$this->assertStringContainsString( 'data-oidc-tab="section-extra_settings">Extra Settings</a>', $output );
+		$this->assertStringContainsString( 'id="extra_field"', $this->get_tab_panel( $output, 'section-extra_settings' ) );
+	}
+
+	/**
+	 * A section with the same ID as a tab gets its own tab, and never replaces the tab or its settings.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_section_cannot_replace_tab() {
+		$settings_page = $this->create_settings_page();
+		add_settings_section( 'connection', 'Other Connection', '__return_false', 'openid-connect-generic-settings' );
+		add_settings_field( 'extra_field', 'Extra Field', array( $this, 'print_extra_field' ), 'openid-connect-generic-settings', 'connection' );
+
+		$output = $this->render_settings_page( $settings_page );
+
+		global $wp_settings_sections, $wp_settings_fields;
+		unset( $wp_settings_sections['openid-connect-generic-settings'], $wp_settings_fields['openid-connect-generic-settings'] );
+
+		$this->assertStringContainsString( 'id="client_id"', $this->get_tab_panel( $output, 'connection' ) );
+		$this->assertStringContainsString( 'id="extra_field"', $this->get_tab_panel( $output, 'section-connection' ) );
+	}
+
+	/**
+	 * Print the test's extra settings field.
+	 *
+	 * @return void
+	 */
+	public function print_extra_field() {
+		echo '<input id="extra_field">';
+	}
+
+	/**
+	 * A field a constant sets is disabled and says which constant sets it, from the same list the plugin reads (#721).
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_fields_set_by_constants_say_so() {
+		$settings      = new OpenID_Connect_Generic_Test_Settings_With_Constants(
+			array(
+				'OIDC_CLIENT_ID'       => 'constant-id',
+				'OIDC_CLIENT_SECRET'   => 'constant-secret',
+				'OIDC_ENFORCE_PRIVACY' => 1,
+				'OIDC_LOGIN_TYPE'      => 'auto',
+			)
+		);
+		$settings->login_button_icon = '';
+		$settings_page               = new OpenID_Connect_Generic_Settings_Page( $settings, $this->createMock( OpenID_Connect_Generic_Option_Logger::class ) );
+		$output                      = $this->render_settings_page( $settings_page );
+
+		$this->assertSame( 1, preg_match( '/<input type="text"\s+id="client_id"[^>]*\sdisabled[^>]*>/', $output ) );
+		$this->assertSame( 1, preg_match( '/<input type="checkbox"\s+id="enforce_privacy"[^>]*disabled="disabled"/', $output ) );
+		$this->assertSame( 1, preg_match( '/<select[^>]*id="login_type"[^>]*\sdisabled/', $output ) );
+		foreach ( array( 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_ENFORCE_PRIVACY', 'OIDC_LOGIN_TYPE' ) as $constant ) {
+			$this->assertStringContainsString( 'Set by the <code>' . $constant . '</code> constant.', $output );
+		}
+		$this->assertStringNotContainsString( 'constant-secret', $output );
+
+		// Settings no constant sets stay editable.
+		$this->assertSame( 0, preg_match( '/<input type="text"\s+id="scope"[^>]*\sdisabled/', $output ) );
+		$this->assertStringNotContainsString( 'OIDC_CLIENT_SCOPE', $output );
+	}
+
+	/**
+	 * Every setting on the page can be set by a constant, except the two that turn off security checks (#517).
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_every_setting_has_a_constant() {
+		$settings_page = $this->create_settings_page();
+		$fields        = new ReflectionProperty( OpenID_Connect_Generic_Settings_Page::class, 'settings_fields' );
+		$fields->setAccessible( true );
+		$constants = ( new OpenID_Connect_Generic_Option_Settings( array() ) )->get_constants();
+
+		$this->assertSame( array( 'no_sslverify', 'allow_internal_idp' ), array_keys( array_diff_key( $fields->getValue( $settings_page ), $constants ) ) );
+	}
+
+	/**
+	 * The Help panel lists every constant, the values it takes and which are set, never their values (#721).
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_help_panel_lists_constants() {
+		$settings      = new OpenID_Connect_Generic_Test_Settings_With_Constants(
+			array(
+				'OIDC_CLIENT_ID'     => 'constant-id',
+				'OIDC_CLIENT_SECRET' => 'constant-secret',
+			)
+		);
+		$settings_page = new OpenID_Connect_Generic_Settings_Page( $settings, $this->createMock( OpenID_Connect_Generic_Option_Logger::class ) );
+		$help          = $settings_page->get_constants_help();
+
+		foreach ( $settings->get_constants() as $constant ) {
+			$this->assertStringContainsString( '<code>' . $constant . '</code>', $help );
+		}
+		$this->assertStringContainsString( '<code>OIDC_HIDE_DISCOVERY_IMPORT</code>', $help );
+
+		$this->assertSame( 1, preg_match( '#<code>OIDC_CLIENT_ID</code></td>\s*<td>Client ID</td>\s*<td>Text</td>\s*<td>Yes</td>#', $help ) );
+		$this->assertSame( 1, preg_match( '#<code>OIDC_CLIENT_SCOPE</code></td>.*?<td>&mdash;</td>#s', $help ) );
+		$this->assertSame( 1, preg_match( '#<code>OIDC_ENFORCE_PRIVACY</code></td>\s*<td>[^<]+</td>\s*<td>1 or 0</td>#', $help ) );
+		$this->assertSame( 1, preg_match( '~<code>OIDC_LOGIN_TYPE</code></td>\s*<td>[^<]+</td>\s*<td>One of <code>&#039;button&#039;</code>, <code>&#039;auto&#039;</code>~', $help ) );
+
+		$this->assertStringNotContainsString( 'constant-id', $help );
+		$this->assertStringNotContainsString( 'constant-secret', $help );
+	}
+
+	/**
+	 * Saving the page keeps the stored value of settings a constant sets, whatever the form sends (#721).
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_saving_keeps_stored_values_for_constants() {
+		$option = OpenID_Connect_Generic_Option_Settings::OPTION_NAME;
+		update_option(
+			$option,
+			array(
+				'client_id'       => 'stored-id',
+				'enforce_privacy' => '0',
+			)
+		);
+
+		$settings      = new OpenID_Connect_Generic_Test_Settings_With_Constants(
+			array(
+				'OIDC_CLIENT_ID'       => 'constant-id',
+				'OIDC_ENFORCE_PRIVACY' => 1,
+				'OIDC_CLIENT_SECRET'   => 'constant-secret',
+			)
+		);
+		$settings_page = new OpenID_Connect_Generic_Settings_Page( $settings, $this->createMock( OpenID_Connect_Generic_Option_Logger::class ) );
+
+		// A disabled text field isn't submitted, and a disabled checkbox's hidden field sends the constant's value.
+		$saved = $settings_page->sanitize_settings(
+			array(
+				'enforce_privacy' => '1',
+				'scope'           => 'openid email',
+			)
+		);
+
+		$this->assertSame( 'stored-id', $saved['client_id'] );
+		$this->assertSame( '0', $saved['enforce_privacy'] );
+		$this->assertArrayNotHasKey( 'client_secret', $saved );
+		$this->assertSame( 'openid email', $saved['scope'] );
+
+		delete_option( $option );
+	}
+
+	/**
+	 * Helper to create settings page instance.
+	 *
+	 * @param array $values      Saved settings values.
+	 * @param bool  $woocommerce Whether WooCommerce is active.
+	 *
+	 * @return OpenID_Connect_Generic_Settings_Page
+	 */
+	private function create_settings_page( $values = array(), $woocommerce = true ) {
+		$settings = new OpenID_Connect_Generic_Option_Settings( array() );
+		foreach ( $values as $key => $value ) {
+			$settings->{ $key } = $value;
+		}
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		return new class( $woocommerce, $settings, $logger ) extends OpenID_Connect_Generic_Settings_Page {
+			/**
+			 * Whether WooCommerce is treated as active.
+			 *
+			 * @var bool
+			 */
+			private $woocommerce;
+
+			/**
+			 * Set whether WooCommerce is active before the fields, which depend on it, are built.
+			 *
+			 * @param bool                                   $woocommerce Whether WooCommerce is active.
+			 * @param OpenID_Connect_Generic_Option_Settings $settings    The plugin settings.
+			 * @param OpenID_Connect_Generic_Option_Logger   $logger      The plugin logger.
+			 */
+			public function __construct( $woocommerce, $settings, $logger ) {
+				$this->woocommerce = $woocommerce;
+				parent::__construct( $settings, $logger );
+			}
+
+			/**
+			 * Whether WooCommerce is active.
+			 *
+			 * @return bool
+			 */
+			protected function is_woocommerce_active() {
+				return $this->woocommerce;
+			}
+
+			/**
+			 * WooCommerce's My Account page.
+			 *
+			 * @return string
+			 */
+			protected function get_woocommerce_my_account_url() {
+				return home_url( '/my-account/' );
+			}
+		};
 	}
 
 	/**
@@ -427,6 +971,23 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without WooCommerce, WooCommerce Login isn't shown, but its saved value is still submitted so saving keeps it.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_woocommerce_login_hidden_without_woocommerce() {
+		$settings_page = $this->create_settings_page( array( 'woocommerce_login' => 'end' ), false );
+		$output        = $this->render_settings_page( $settings_page );
+		$settings      = new OpenID_Connect_Generic_Option_Settings( array() );
+
+		$form = substr( $output, strpos( $output, 'action="options.php"' ) );
+		$form = substr( $form, 0, strpos( $form, '</form>' ) );
+		$this->assertStringNotContainsString( 'id="woocommerce_login"', $form );
+		$this->assertStringNotContainsString( 'WooCommerce Login', $form );
+		$this->assertStringContainsString( '<input type="hidden" name="' . esc_attr( $settings->get_option_name() ) . '[woocommerce_login]" value="end">', $form );
+	}
+
+	/**
 	 * Test that an array posted for a text field isn't saved as an array.
 	 *
 	 * @group SettingsPageTests
@@ -435,6 +996,123 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$saved = $this->create_settings_page()->sanitize_settings( array( 'client_id' => array( 'x' ) ) );
 
 		$this->assertSame( '', $saved['client_id'] );
+	}
+
+	/**
+	 * Test that WooCommerce Login is locked and shows the constant's value when OIDC_WOOCOMMERCE_LOGIN is set.
+	 *
+	 * @group SettingsPageTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_login_field_locked_by_constant() {
+		update_option( OpenID_Connect_Generic_Option_Settings::OPTION_NAME, array( 'woocommerce_login' => 'end' ) );
+		define( 'OIDC_WOOCOMMERCE_LOGIN', 'auto' );
+
+		$settings_page = $this->create_settings_page();
+		$fields        = $this->call_private_method( $settings_page, 'get_settings_fields' );
+		$field         = $fields['woocommerce_login'];
+		$field['key']  = 'woocommerce_login';
+		$field['name'] = 'openid_connect_generic_settings[woocommerce_login]';
+		$this->assertTrue( $field['disabled'] );
+
+		ob_start();
+		$settings_page->do_select( $field );
+		$output = ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '/<select\s[^>]*name="openid_connect_generic_settings\[woocommerce_login\]"\s+disabled\s*>/', $output );
+		$this->assertMatchesRegularExpression( '/<option value="auto"\s+selected=\'selected\'>/', $output );
+	}
+
+	/**
+	 * Test that the discovery document import is shown by default.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_discovery_import_shown_by_default() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$this->assertStringContainsString( 'oidc_discovery_url', $output );
+	}
+
+	/**
+	 * Test that OIDC_HIDE_DISCOVERY_IMPORT hides the discovery document import and ignores a posted import.
+	 *
+	 * @group SettingsPageTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_discovery_import_hidden_by_constant() {
+		define( 'OIDC_HIDE_DISCOVERY_IMPORT', true );
+		$requested = false;
+		add_filter(
+			'pre_http_request',
+			function ( $response ) use ( &$requested ) {
+				$requested = true;
+				return $response;
+			}
+		);
+		$_POST['oidc_discovery_submit'] = '1';
+		$_POST['oidc_discovery_nonce']  = wp_create_nonce( 'oidc_discovery_import' );
+		$_POST['oidc_discovery_url']    = 'https://idp.example.com/.well-known/openid-configuration';
+
+		$output = $this->render_settings_page( $this->create_settings_page() );
+		unset( $_POST['oidc_discovery_submit'], $_POST['oidc_discovery_nonce'], $_POST['oidc_discovery_url'] );
+
+		$this->assertStringNotContainsString( 'oidc_discovery_url', $output );
+		$this->assertStringNotContainsString( 'Importing a discovery document', $output );
+		$this->assertFalse( $requested, 'A posted discovery import is ignored.' );
+	}
+
+	/**
+	 * Test that the openid-connect-generic-show-discovery-import filter hides the discovery document import.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_discovery_import_hidden_by_filter() {
+		add_filter( 'openid-connect-generic-show-discovery-import', '__return_false' );
+		$output = $this->render_settings_page( $this->create_settings_page() );
+		remove_filter( 'openid-connect-generic-show-discovery-import', '__return_false' );
+
+		$this->assertStringNotContainsString( 'oidc_discovery_url', $output );
+	}
+
+	/**
+	 * Test that the fields for the newer OIDC_* constants are locked when their constants are set.
+	 *
+	 * @group SettingsPageTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_newer_constants_lock_their_fields() {
+		$constants = array(
+			'login_button_text'      => 'OIDC_LOGIN_BUTTON_TEXT',
+			'login_button_icon'      => 'OIDC_LOGIN_BUTTON_ICON',
+			'alternate_redirect_uri' => 'OIDC_ALTERNATE_REDIRECT_URI',
+			'identity_key'           => 'OIDC_IDENTITY_KEY',
+			'identify_with_username' => 'OIDC_IDENTIFY_WITH_USERNAME',
+			'email_format'           => 'OIDC_EMAIL_FORMAT',
+			'nickname_key'           => 'OIDC_NICKNAME_KEY',
+			'displayname_format'     => 'OIDC_DISPLAYNAME_FORMAT',
+		);
+		define( 'OIDC_LOGIN_BUTTON_TEXT', 'Login with SSO' );
+		define( 'OIDC_LOGIN_BUTTON_ICON', 'https://example.com/sso.svg' );
+		define( 'OIDC_ALTERNATE_REDIRECT_URI', 0 );
+		define( 'OIDC_IDENTITY_KEY', 'unique_name' );
+		define( 'OIDC_IDENTIFY_WITH_USERNAME', 1 );
+		define( 'OIDC_EMAIL_FORMAT', '{unique_name}' );
+		define( 'OIDC_NICKNAME_KEY', 'name' );
+		define( 'OIDC_DISPLAYNAME_FORMAT', '{name}' );
+
+		$fields = $this->call_private_method( $this->create_settings_page(), 'get_settings_fields' );
+
+		foreach ( $constants as $key => $constant ) {
+			$this->assertTrue( $fields[ $key ]['disabled'], "{$key} is locked." );
+			$this->assertSame( $constant, $fields[ $key ]['constant'] );
+		}
 	}
 
 }

@@ -10,6 +10,11 @@
 * Fix: With Alternate Redirect URI enabled, sites with WordPress in a subdirectory (such as Bedrock) sent a callback URL under the WordPress directory, which returned a 404. The callback URL is now relative to the site's home URL (#666). Affected sites see an admin notice with the old and new redirect URIs after updating.
 * Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
 * Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
+* Feature: Login Button Text, Login Button Icon, Alternate Redirect URI, Username Key, Identify with User Name, Email Formatting, Nickname Key and Display Name Formatting can be set with the `OIDC_LOGIN_BUTTON_TEXT`, `OIDC_LOGIN_BUTTON_ICON`, `OIDC_ALTERNATE_REDIRECT_URI`, `OIDC_IDENTITY_KEY`, `OIDC_IDENTIFY_WITH_USERNAME`, `OIDC_EMAIL_FORMAT`, `OIDC_NICKNAME_KEY` and `OIDC_DISPLAYNAME_FORMAT` constants.
+* Feature: JWKS Cache Time, HTTP Request Timeout, State Time Limit and Enable Refresh Token can be set with the `OIDC_JWKS_CACHE_TTL`, `OIDC_HTTP_REQUEST_TIMEOUT`, `OIDC_STATE_TIME_LIMIT` and `OIDC_ENABLE_REFRESH_TOKEN` constants (#517). Disable SSL Verify and Allow Internal IDP are left out on purpose, because they turn off security checks.
+* Feature: Define `OIDC_HIDE_DISCOVERY_IMPORT` as `true`, or use the new `openid-connect-generic-show-discovery-import` filter, to hide the discovery document import on the settings page.
+* Feature: The settings page's Help panel lists every `OIDC_*` constant, the values it takes, and which are set on the site, without showing their values.
+* Fix: Importing a discovery document no longer changes settings that constants set, and says which it left alone.
 
 **3.11.6**
 
