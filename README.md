@@ -49,6 +49,10 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 ## Upgrade Notice ##
 
+### 3.11.7 ###
+
+SECURITY UPDATE: Hardens account linking.
+
 ### 3.11.6 ###
 
 SECURITY UPDATE: Hardens account linking, and fixes logins failing with "Cannot handle token with iat prior to" when the identity provider's clock is slightly ahead.
@@ -66,6 +70,10 @@ SECURITY UPDATE: Hardens login and account linking. Requires PHP 8.0. If you use
 SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including JWT signature bypass and SSRF protection. Update immediately and configure JWKS endpoint in settings.
 
 ## Changelog ##
+
+### 3.11.7 ###
+
+* Security: Hardened account linking and the lookup of linked users.
 
 ### 3.11.6 ###
 

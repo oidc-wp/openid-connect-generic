@@ -1,5 +1,9 @@
 # OpenId Connect Generic Changelog
 
+**3.11.7**
+
+* Security: Hardened account linking and the lookup of linked users.
+
 **3.11.6**
 
 * Security: Hardened account linking. An account already linked to an identity provider user is no longer linked to a different one.
