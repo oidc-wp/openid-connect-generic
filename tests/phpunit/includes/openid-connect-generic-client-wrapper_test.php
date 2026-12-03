@@ -1036,6 +1036,51 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * User name claims compared with a user whose user name is idp-user.
+	 *
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public function link_by_username_provider(): array {
+		return array(
+			'same name'             => array( 'idp-user', true ),
+			'different letter case' => array( 'Idp-User', true ),
+			'accented letter'       => array( 'ídp-user', false ),
+			'extra character'       => array( 'idp-user!', false ),
+			'email-style name'      => array( 'idp-user@example.com', false ),
+			'surrounding space'     => array( ' idp-user', false ),
+		);
+	}
+
+	/**
+	 * Linking by user name requires the claim to be the user's own user name.
+	 *
+	 * @dataProvider link_by_username_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $claim_username The user name claim.
+	 * @param bool   $links          Whether the user should be linked.
+	 */
+	public function test_link_existing_user_by_username_requires_same_name( string $claim_username, bool $links ) {
+		$user_id = self::factory()->user->create( array( 'user_login' => 'idp-user' ) );
+		$user_claim = array(
+			'email'              => 'someone@example.com',
+			'email_verified'     => true,
+			'preferred_username' => $claim_username,
+		);
+
+		$result = $this->create_linking_client_wrapper( true, true )->create_new_user( 'new-subject', $user_claim );
+
+		if ( $links ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( 'link-user-mismatch', $result->get_error_code() );
+			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		}
+	}
+
+	/**
 	 * Identities looked up for a user whose stored identity is subject-abc.
 	 *
 	 * @return array<string, array{0: string, 1: bool}>

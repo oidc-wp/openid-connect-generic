@@ -902,13 +902,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	}
 
 	/**
-	 * Avoid user_login collisions by incrementing.
+	 * Get the user name the IDP provides, before it is sanitized.
 	 *
 	 * @param array $user_claim The IDP authenticated user claim data.
 	 *
-	 * @return string|WP_Error
+	 * @return mixed The claim value, or an empty string when there is none.
 	 */
-	private function get_username_from_claim( $user_claim ) {
+	private function get_desired_username_from_claim( $user_claim ) {
 
 		// @var string $desired_username
 		$desired_username = '';
@@ -927,6 +927,20 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			$tmp = explode( '@', $user_claim['email'] );
 			$desired_username = $tmp[0];
 		}
+
+		return $desired_username;
+	}
+
+	/**
+	 * Avoid user_login collisions by incrementing.
+	 *
+	 * @param array $user_claim The IDP authenticated user claim data.
+	 *
+	 * @return string|WP_Error
+	 */
+	private function get_username_from_claim( $user_claim ) {
+
+		$desired_username = $this->get_desired_username_from_claim( $user_claim );
 		if ( empty( $desired_username ) ) {
 			// Nothing to build a name from.
 			return new WP_Error( 'no-username', __( 'No appropriate username found.', 'daggerhart-openid-connect-generic' ), $user_claim );
@@ -1246,7 +1260,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			if ( $this->settings->identify_with_username ) {
 				$uid = username_exists( $username );
 				if ( ! empty( $uid ) ) {
-					$claimed_value = trim( $username );
+					// Compare the user name as the IDP sent it, not the sanitized one.
+					$desired_username = $this->get_desired_username_from_claim( $user_claim );
+					$claimed_value = is_scalar( $desired_username ) ? (string) $desired_username : '';
 					$stored_value = get_userdata( $uid )->user_login;
 				}
 			} else {
