@@ -883,10 +883,19 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			)
 		);
 
-		// If we found existing users, grab the first one returned.
+		// Return the first user whose stored identity is the same string.
+		foreach ( $user_query->get_results() as $user ) {
+			$stored_identities = array_merge(
+				get_user_meta( $user->ID, 'openid-connect-generic-subject-identity', false ),
+				get_user_meta( $user->ID, $wpdb->get_blog_prefix() . 'openid-connect-generic-subject-identity', false )
+			);
+			if ( in_array( strval( $subject_identity ), array_map( 'strval', $stored_identities ), true ) ) {
+				return $user;
+			}
+		}
+
 		if ( $user_query->get_total() > 0 ) {
-			$users = $user_query->get_results();
-			return $users[0];
+			$this->logger->log( 'No user has exactly this subject identity; users with a similar one were ignored.', __METHOD__ );
 		}
 
 		return false;
@@ -1232,12 +1241,28 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		// Before trying to create the user, first check if a matching user exists.
 		if ( $this->settings->link_existing_users ) {
 			$uid = null;
+			$claimed_value = '';
+			$stored_value = '';
 			if ( $this->settings->identify_with_username ) {
 				$uid = username_exists( $username );
+				if ( ! empty( $uid ) ) {
+					$claimed_value = trim( $username );
+					$stored_value = get_userdata( $uid )->user_login;
+				}
 			} else {
 				$uid = email_exists( $email );
+				if ( ! empty( $uid ) ) {
+					$claimed_value = trim( $email );
+					$stored_value = get_userdata( $uid )->user_email;
+				}
 			}
 			if ( ! empty( $uid ) ) {
+				// The matched user must have this same value, ignoring ASCII letter case.
+				if ( strtolower( $claimed_value ) !== strtolower( $stored_value ) ) {
+					$this->logger->log( "Existing user ($uid) not linked: its stored value differs from the claim.", __METHOD__ );
+					return new WP_Error( 'link-user-mismatch', __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' ), $user_claim );
+				}
+
 				$can_link = $this->validate_existing_user_link( $uid, $subject_identity, $user_claim );
 				if ( is_wp_error( $can_link ) ) {
 					return $can_link;

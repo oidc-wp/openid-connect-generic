@@ -973,6 +973,135 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Email claims compared with a user whose email is linked@example.com.
+	 *
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public function link_by_email_address_provider(): array {
+		return array(
+			'same address'                  => array( 'linked@example.com', true ),
+			'different letter case'         => array( 'Linked@Example.COM', true ),
+			'surrounding space'             => array( ' linked@example.com ', true ),
+			'accented letter in domain'     => array( 'linked@exämple.com', false ),
+			'accented letter in local part' => array( 'línked@example.com', false ),
+		);
+	}
+
+	/**
+	 * Linking by email requires the claim to be the user's own address.
+	 *
+	 * @dataProvider link_by_email_address_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $claim_email The email claim.
+	 * @param bool   $links       Whether the user should be linked.
+	 */
+	public function test_link_existing_user_by_email_requires_same_address( string $claim_email, bool $links ) {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		$user_claim = array(
+			'email'              => $claim_email,
+			'email_verified'     => true,
+			'preferred_username' => 'idp-user',
+		);
+
+		$result = $this->create_linking_client_wrapper( false )->create_new_user( 'new-subject', $user_claim );
+
+		if ( $links ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( 'link-user-mismatch', $result->get_error_code() );
+			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		}
+	}
+
+	/**
+	 * Linking by user name still matches a user name that differs in letter case.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_link_existing_user_by_username_ignores_letter_case() {
+		$user_id = self::factory()->user->create( array( 'user_login' => 'idp-user' ) );
+		$user_claim = array(
+			'email'              => 'someone@example.com',
+			'email_verified'     => true,
+			'preferred_username' => 'IDP-User',
+		);
+
+		$result = $this->create_linking_client_wrapper( true, true )->create_new_user( 'new-subject', $user_claim );
+
+		$this->assertInstanceOf( WP_User::class, $result );
+		$this->assertSame( $user_id, $result->ID );
+	}
+
+	/**
+	 * Identities looked up for a user whose stored identity is subject-abc.
+	 *
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public function user_by_identity_provider(): array {
+		return array(
+			'same identity'         => array( 'subject-abc', true ),
+			'different letter case' => array( 'Subject-ABC', false ),
+			'accented letter'       => array( 'subject-äbc', false ),
+		);
+	}
+
+	/**
+	 * A user is found by identity only when the stored identity is the same string.
+	 *
+	 * @dataProvider user_by_identity_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $subject_identity The identity to look up.
+	 * @param bool   $found            Whether the user should be found.
+	 */
+	public function test_get_user_by_identity_requires_same_identity( string $subject_identity, bool $found ) {
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'subject-abc', true );
+
+		$result = $this->client_wrapper->get_user_by_identity( $subject_identity );
+
+		if ( $found ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
+		} else {
+			$this->assertFalse( $result );
+		}
+	}
+
+	/**
+	 * A user is found by an identity stored with the blog prefix.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_get_user_by_identity_finds_blog_prefixed_identity() {
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'subject-abc' );
+
+		$result = $this->client_wrapper->get_user_by_identity( 'subject-abc' );
+
+		$this->assertInstanceOf( WP_User::class, $result );
+		$this->assertSame( $user_id, $result->ID );
+	}
+
+	/**
+	 * Of two users with similar identities, the one with the same identity is found.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_get_user_by_identity_picks_same_identity_among_similar() {
+		$other_id = self::factory()->user->create();
+		update_user_option( $other_id, 'openid-connect-generic-subject-identity', 'Subject-ABC', true );
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'subject-abc', true );
+
+		$this->assertSame( $user_id, $this->client_wrapper->get_user_by_identity( 'subject-abc' )->ID );
+		$this->assertSame( $other_id, $this->client_wrapper->get_user_by_identity( 'Subject-ABC' )->ID );
+	}
+
+	/**
 	 * Test that refresh_user_claim stores updated claims using user_option.
 	 *
 	 * @group ClientWrapperTests
