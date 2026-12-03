@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: OpenID Connect Generic 3.11.7\n"
 "Report-Msgid-Bugs-To: "
 "https://github.com/oidc-wp/openid-connect-generic/issues\n"
-"POT-Creation-Date: 2026-12-03 17:41:10+00:00\n"
+"POT-Creation-Date: 2026-12-03 22:24:31+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -38,40 +38,40 @@ msgstr ""
 msgid "Invalid user."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:932
+#: includes/openid-connect-generic-client-wrapper.php:946
 msgid "No appropriate username found."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:942
+#: includes/openid-connect-generic-client-wrapper.php:956
 #. translators: %1$s is the santitized version of the username from the IDP.
 msgid "Username %1$s could not be sanitized."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:964
+#: includes/openid-connect-generic-client-wrapper.php:978
 #. translators: %1$s is the configured User Claim nickname key.
 msgid "No nickname found in user claim using key: %1$s."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1096
+#: includes/openid-connect-generic-client-wrapper.php:1110
 msgid "User claim incomplete."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1199
+#: includes/openid-connect-generic-client-wrapper.php:1213
 msgid "Bad user claim result."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1266
-#: includes/openid-connect-generic-client-wrapper.php:1373
+#: includes/openid-connect-generic-client-wrapper.php:1282
+#: includes/openid-connect-generic-client-wrapper.php:1389
 msgid ""
 "Your login could not be linked to an existing account. Contact the site "
 "administrator."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1289
+#: includes/openid-connect-generic-client-wrapper.php:1305
 msgid "Can not authorize."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1318
+#: includes/openid-connect-generic-client-wrapper.php:1334
 msgid "Failed user creation."
 msgstr ""
 
