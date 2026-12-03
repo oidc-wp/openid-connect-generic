@@ -1258,7 +1258,10 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			}
 			if ( ! empty( $uid ) ) {
 				// The matched user must have this same value, ignoring ASCII letter case.
-				if ( strtolower( $claimed_value ) !== strtolower( $stored_value ) ) {
+				// strtr() because strtolower() follows the locale before PHP 8.2.
+				$upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+				$lower = 'abcdefghijklmnopqrstuvwxyz';
+				if ( strtr( $claimed_value, $upper, $lower ) !== strtr( $stored_value, $upper, $lower ) ) {
 					$this->logger->log( "Existing user ($uid) not linked: its stored value differs from the claim.", __METHOD__ );
 					return new WP_Error( 'link-user-mismatch', __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' ), $user_claim );
 				}
