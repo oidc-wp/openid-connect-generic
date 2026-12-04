@@ -11,6 +11,10 @@
 * Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
 * Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
 
+**3.11.7**
+
+* Security: Hardened account linking and the lookup of linked users.
+
 **3.11.6**
 
 * Security: Hardened account linking. An account already linked to an identity provider user is no longer linked to a different one.

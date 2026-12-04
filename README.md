@@ -3,7 +3,7 @@
 **Tags:** security, login, oauth2, openidconnect, apps, authentication, autologin, sso  
 **Requires at least:** 6.7  
 **Tested up to:** 7.1  
-**Stable tag:** 3.11.6  
+**Stable tag:** 3.11.7  
 **Requires PHP:** 8.2  
 **License:** GPLv2 or later  
 **License URI:** http://www.gnu.org/licenses/gpl-2.0.html  
@@ -63,6 +63,10 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 Requires PHP 8.2 and WordPress 6.7 or later. Check your server's PHP version before updating. If Alternate Redirect URI is enabled and WordPress is installed in a subdirectory, the redirect URI changes to your site address. An admin notice shows the old and new URIs: allow the new one at your identity provider.
 
+### 3.11.7 ###
+
+SECURITY UPDATE: Hardens account linking.
+
 ### 3.11.6 ###
 
 SECURITY UPDATE: Hardens account linking, and fixes logins failing with "Cannot handle token with iat prior to" when the identity provider's clock is slightly ahead.
@@ -91,6 +95,10 @@ SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including 
 * Fix: With Alternate Redirect URI enabled, sites with WordPress in a subdirectory (such as Bedrock) sent a callback URL under the WordPress directory, which returned a 404. The callback URL is now relative to the site's home URL (#666). Affected sites see an admin notice with the old and new redirect URIs after updating.
 * Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
 * Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
+
+### 3.11.7 ###
+
+* Security: Hardened account linking and the lookup of linked users.
 
 ### 3.11.6 ###
 
