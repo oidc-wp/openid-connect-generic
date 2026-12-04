@@ -1046,13 +1046,16 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			'different letter case' => array( 'Idp-User', true ),
 			'accented letter'       => array( 'ídp-user', false ),
 			'extra character'       => array( 'idp-user!', false ),
-			'email-style name'      => array( 'idp-user@example.com', false ),
 			'surrounding space'     => array( ' idp-user', false ),
+			'email-style name'      => array( 'idp-user@example.com', true ),
+			'email-style, different letter case' => array( 'Idp-User@example.com', true ),
+			'email-style, accented letter' => array( 'ídp-user@example.com', false ),
+			'email-style, extra character' => array( 'idp-user!@example.com', false ),
 		);
 	}
 
 	/**
-	 * Linking by user name requires the claim to be the user's own user name.
+	 * Linking by user name requires the claim, without any email domain, to be the user's own user name.
 	 *
 	 * @dataProvider link_by_username_provider
 	 * @group ClientWrapperTests

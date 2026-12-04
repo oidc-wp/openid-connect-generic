@@ -1260,9 +1260,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			if ( $this->settings->identify_with_username ) {
 				$uid = username_exists( $username );
 				if ( ! empty( $uid ) ) {
-					// Compare the user name as the IDP sent it, not the sanitized one.
+					// Compare the user name before it is sanitized, without any email domain.
 					$desired_username = $this->get_desired_username_from_claim( $user_claim );
-					$claimed_value = is_scalar( $desired_username ) ? (string) $desired_username : '';
+					$claimed_value = is_scalar( $desired_username ) ? explode( '@', (string) $desired_username )[0] : '';
 					$stored_value = get_userdata( $uid )->user_login;
 				}
 			} else {
