@@ -1390,8 +1390,12 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		if ( ! $by_username && true === $email_verified ) {
 			$linked_email = $this->get_email_from_claim( $user_claim );
 			$claim_email = isset( $user_claim['email'] ) ? $user_claim['email'] : '';
-			if ( ! is_string( $linked_email ) || ! is_string( $claim_email ) || '' === trim( $claim_email )
-				|| $this->lowercase_ascii( trim( $linked_email ) ) !== $this->lowercase_ascii( trim( $claim_email ) ) ) {
+			if (
+				! is_string( $linked_email ) ||
+				! is_string( $claim_email ) ||
+				'' === trim( $claim_email ) ||
+				$this->lowercase_ascii( trim( $linked_email ) ) !== $this->lowercase_ascii( trim( $claim_email ) )
+			) {
 				$email_verified = null;
 			}
 		}
