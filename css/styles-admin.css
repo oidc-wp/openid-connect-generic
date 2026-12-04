@@ -1,5 +1,5 @@
 #logger-table .col-data {
-	width: 85%
+	width: 66.67%;
 }
 
 #logger-table .col-data pre {
@@ -15,7 +15,7 @@
 }
 
 #logger-table .col-details {
-	width: 200px;
+	width: 33.33%;
 }
 
 #logger-table .col-details div {
@@ -61,12 +61,212 @@
 	max-width: 100%;
 }
 
-.oidc-discovery-separator {
-	margin: 30px 0;
-}
-
 /* Warning text styling */
 .oidc-warning {
 	color: #d63638;
 	font-weight: bold;
+}
+
+/* Settings tabs */
+.oidc-tabs {
+	margin-bottom: 0;
+}
+
+/* A line above each subheading after the first in a tab */
+.oidc-tab-panel h2 ~ h2 {
+	margin-top: 2em;
+	padding-top: 1.5em;
+	border-top: 1px solid #c3c4c7;
+}
+
+/* Login button settings beside their preview */
+.oidc-login-settings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
+	gap: 20px;
+	align-items: start;
+}
+
+.oidc-login-settings .form-table th {
+	width: 150px;
+}
+
+.oidc-login-preview {
+	position: sticky;
+	/* Below the admin bar. It is taller on small screens, where the preview isn't sticky. */
+	top: 32px;
+	margin-top: 20px;
+}
+
+.oidc-login-preview .postbox-header h2 {
+	margin: 0;
+	padding: 8px 12px;
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.oidc-login-preview-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 12px;
+	border-bottom: 1px solid #c3c4c7;
+}
+
+.oidc-login-preview-toolbar .button[aria-pressed="true"] {
+	background: #2271b1;
+	border-color: #2271b1;
+	color: #fff;
+}
+
+.oidc-login-preview-frame {
+	position: relative;
+}
+
+.oidc-login-preview-auto {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 24px;
+	background: rgba(240, 240, 241, 0.94);
+	color: #50575e;
+	text-align: center;
+}
+
+.oidc-login-preview-auto[hidden] {
+	display: none;
+}
+
+.oidc-login-preview-auto .dashicons {
+	width: 40px;
+	height: 40px;
+	font-size: 40px;
+	color: #2271b1;
+}
+
+.oidc-login-preview-auto strong {
+	color: #1d2327;
+	font-size: 14px;
+}
+
+.oidc-login-preview-auto p {
+	max-width: 300px;
+	margin: 0;
+}
+
+.oidc-login-preview-frame iframe {
+	display: block;
+	width: 100%;
+	height: 560px;
+	border: 0;
+}
+
+.oidc-login-preview-note {
+	margin: 0;
+	padding: 8px 12px;
+	border-top: 1px solid #c3c4c7;
+}
+
+@media screen and (max-width: 1100px) {
+	.oidc-login-settings {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.oidc-login-preview {
+		position: static;
+	}
+}
+
+/* Fields line up with the right edge of the tab bar and Quick Setup. */
+.oidc-settings .form-table td {
+	padding-right: 0;
+}
+
+.oidc-settings .form-table .large-text {
+	width: 100%;
+}
+
+.oidc-field-with-button {
+	display: flex;
+	align-items: stretch;
+	width: 100%;
+}
+
+.oidc-field-with-button .large-text {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+/* A square button joined to the end of the field, like a segmented control. */
+.oidc-field-with-button .button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	min-height: 30px;
+	margin: 0 0 0 -1px;
+	padding: 0;
+	border-color: #8c8f94;
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
+.oidc-field-with-button .button .dashicons {
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	font-size: 20px;
+	line-height: 1;
+	vertical-align: middle;
+}
+
+/* WordPress makes fields and buttons taller on small screens. */
+@media screen and (max-width: 782px) {
+	.oidc-field-with-button .button {
+		width: 40px;
+		min-height: 40px;
+	}
+}
+
+.oidc-field-with-button .large-text:focus,
+.oidc-field-with-button .button:focus {
+	position: relative;
+	z-index: 1;
+}
+
+.oidc-field-with-button .button[hidden] {
+	display: none;
+}
+
+.oidc-copy-button.is-copied {
+	color: #00a32a;
+	border-color: #00a32a;
+}
+
+/* Help > Constants: a few rows at a time, scrolling under a fixed header. */
+.oidc-constants-help {
+	max-height: 18em;
+	overflow-y: auto;
+	border: 1px solid #c3c4c7;
+}
+
+.oidc-constants-help .widefat {
+	border: 0;
+}
+
+.oidc-constants-help thead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: #fff;
+	box-shadow: inset 0 -1px 0 #c3c4c7;
 }

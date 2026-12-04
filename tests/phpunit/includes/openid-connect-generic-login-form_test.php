@@ -63,6 +63,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 			public function __set( $key, $value ) {
 				$this->values[ $key ] = $value;
 			}
+
+			public function __isset( $key ) {
+				return isset( $this->values[ $key ] );
+			}
 		};
 	}
 
@@ -452,6 +456,762 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 			'button'    => array( 'button', true ),
 			'shortcode' => array( 'shortcode', false ),
 		);
+	}
+
+	/**
+	 * Test that the login button is added to the top of the WooCommerce login form.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_woocommerce_login_at_start() {
+		$settings = $this->create_settings_stub( array(
+			'woocommerce_login' => 'start',
+		) );
+
+		OpenID_Connect_Generic_Login_Form::register( $settings, $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		ob_start();
+		do_action( 'woocommerce_login_form_start' );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*openid-connect-login-divider/s', $output, 'Divider should be under the button' );
+		$this->assertFalse( has_action( 'woocommerce_login_form_end' ) );
+	}
+
+	/**
+	 * Test that the login button is added to the bottom of the WooCommerce login form.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_woocommerce_login_at_end() {
+		$settings = $this->create_settings_stub( array(
+			'woocommerce_login' => 'end',
+			'login_button_icon' => '',
+		) );
+
+		// Only the plugin's footer output is under test; core's wp_footer callbacks emit deprecation notices.
+		remove_all_actions( 'wp_footer' );
+		OpenID_Connect_Generic_Login_Form::register( $settings, $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		ob_start();
+		do_action( 'woocommerce_login_form_end' );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertMatchesRegularExpression( '/openid-connect-login-divider.*openid-connect-login-button/s', $output, 'Divider should be above the button' );
+
+		ob_start();
+		do_action( 'wp_footer' );
+		$styles = ob_get_clean();
+		$this->assertStringContainsString( '.openid-connect-login-divider', $styles );
+		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
+	}
+
+	/**
+	 * Test that WooCommerce auto login redirects My Account instead of adding the button.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_woocommerce_auto_login_registers_redirect_instead_of_button() {
+		$settings = $this->create_settings_stub( array(
+			'woocommerce_login' => 'auto',
+		) );
+
+		OpenID_Connect_Generic_Login_Form::register( $settings, $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		$this->assertNotFalse( has_action( 'template_redirect' ) );
+		$this->assertNotFalse( has_filter( 'woocommerce_logout_default_redirect_url' ) );
+		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
+		$this->assertFalse( has_action( 'woocommerce_login_form_end' ) );
+	}
+
+	/**
+	 * Test that the login button is not added to the WooCommerce login form by default.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_no_woocommerce_login_by_default() {
+		$settings = $this->create_settings_stub( array(
+			'woocommerce_login' => '',
+		) );
+
+		OpenID_Connect_Generic_Login_Form::register( $settings, $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
+		$this->assertFalse( has_action( 'woocommerce_login_form_end' ) );
+	}
+
+	/**
+	 * Create a login form instance for testing its methods directly.
+	 *
+	 * @param array $values Settings values to set.
+	 * @return OpenID_Connect_Generic_Login_Form
+	 */
+	private function create_login_form( $values = array() ) {
+		return new OpenID_Connect_Generic_Login_Form(
+			$this->create_settings_stub( $values ),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+	}
+
+	/**
+	 * Test that password logins are not filtered by default.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_allowed_by_default() {
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+
+		$callbacks = $GLOBALS['wp_filter']['authenticate']->callbacks[30] ?? array();
+		$this->assertStringNotContainsString( 'block_password_login', implode( ',', array_keys( $callbacks ) ) );
+	}
+
+	/**
+	 * Test that roles not allowed a password are blocked, using the button text.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_blocked_for_roles() {
+		$login_form = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array( 'subscriber', 'customer' ),
+				'login_button_text'    => 'Log in with SSO',
+			)
+		);
+		$editor     = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$subscriber = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+
+		$result = $login_form->block_password_login( $editor );
+		$this->assertWPError( $result );
+		$this->assertSame( 'password-login-blocked', $result->get_error_code() );
+		$this->assertStringContainsString( '"Log in with SSO"', $result->get_error_message() );
+
+		$this->assertSame( $subscriber, $login_form->block_password_login( $subscriber ) );
+	}
+
+	/**
+	 * Test that only users linked to the identity provider are blocked.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_blocked_for_linked_users() {
+		$login_form = $this->create_login_form( array( 'password_login' => 'linked' ) );
+		$linked     = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$unlinked   = self::factory()->user->create_and_get( array( 'role' => 'administrator' ) );
+		update_user_option( $linked->ID, 'openid-connect-generic-subject-identity', 'idp-user-1', true );
+
+		$this->assertWPError( $login_form->block_password_login( $linked ) );
+		$this->assertSame( $unlinked, $login_form->block_password_login( $unlinked ) );
+	}
+
+	/**
+	 * Test that failed logins are passed through unchanged.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_passes_through_errors() {
+		$login_form = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array( 'subscriber' ),
+			)
+		);
+		$error      = new WP_Error( 'incorrect_password', 'Wrong password.' );
+
+		$this->assertSame( $error, $login_form->block_password_login( $error ) );
+		$this->assertNull( $login_form->block_password_login( null ) );
+	}
+
+	/**
+	 * Register the login form with password logins blocked for every role but subscriber,
+	 * and allow Application Passwords on this request as if it were an API request.
+	 *
+	 * @return void
+	 */
+	private function register_password_login_with_application_passwords() {
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		add_filter( 'application_password_is_api_request', '__return_true' );
+
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(
+				array(
+					'password_login'       => 'roles',
+					'password_login_roles' => array( 'subscriber' ),
+				)
+			),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+	}
+
+	/**
+	 * Create a user with a known password and an Application Password.
+	 *
+	 * @param string $role The user's role.
+	 *
+	 * @return array The user, and their Application Password.
+	 */
+	private function create_user_with_application_password( $role ) {
+		$user = self::factory()->user->create_and_get(
+			array(
+				'role'      => $role,
+				'user_pass' => 'real-password',
+			)
+		);
+
+		list( $application_password ) = WP_Application_Passwords::create_new_application_password( $user->ID, array( 'name' => 'Test' ) );
+
+		return array( $user, $application_password );
+	}
+
+	/**
+	 * Test that a blocked user can still use their own Application Password.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_allows_application_passwords() {
+		$this->register_password_login_with_application_passwords();
+		list( $admin, $application_password ) = $this->create_user_with_application_password( 'administrator' );
+
+		$this->assertWPError( wp_authenticate( $admin->user_login, 'real-password' ) );
+
+		$result = wp_authenticate( $admin->user_login, $application_password );
+		$this->assertInstanceOf( WP_User::class, $result );
+		$this->assertSame( $admin->ID, $result->ID );
+	}
+
+	/**
+	 * Test that one user's Application Password login doesn't let a later password login
+	 * in the same request skip the block, as with XML-RPC system.multicall.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_application_password_exemption_is_per_login() {
+		$this->register_password_login_with_application_passwords();
+		list( $subscriber, $subscriber_application_password ) = $this->create_user_with_application_password( 'subscriber' );
+		list( $admin, $admin_application_password )           = $this->create_user_with_application_password( 'administrator' );
+
+		// Another user's Application Password login first.
+		$this->assertInstanceOf( WP_User::class, wp_authenticate( $subscriber->user_login, $subscriber_application_password ) );
+		$result = wp_authenticate( $admin->user_login, 'real-password' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'password-login-blocked', $result->get_error_code() );
+
+		// The blocked user's own Application Password login first.
+		$this->assertInstanceOf( WP_User::class, wp_authenticate( $admin->user_login, $admin_application_password ) );
+		$this->assertWPError( wp_authenticate( $admin->user_login, 'real-password' ) );
+	}
+
+	/**
+	 * Test that ticking a role allows it to use a password, and no ticked roles blocks everyone.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_allowed_roles_are_configurable() {
+		$editor = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+
+		$allow_editors = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array( 'subscriber', 'editor' ),
+			)
+		);
+		$this->assertSame( $editor, $allow_editors->block_password_login( $editor ) );
+
+		$allow_none = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array(),
+			)
+		);
+		$this->assertWPError( $allow_none->block_password_login( $editor ) );
+	}
+
+	/**
+	 * Test that users with no role are blocked unless "Users with no role" is ticked.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_users_with_no_role() {
+		$no_role = self::factory()->user->create_and_get( array( 'role' => '' ) );
+		$this->assertSame( array(), $no_role->roles );
+
+		$block_no_role = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array( 'subscriber' ),
+			)
+		);
+		$this->assertWPError( $block_no_role->block_password_login( $no_role ) );
+		$this->assertWPError( $block_no_role->block_password_reset( true, $no_role->ID ) );
+
+		$allow_no_role = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array( 'subscriber', OpenID_Connect_Generic_Login_Form::NO_ROLE ),
+			)
+		);
+		$this->assertSame( $no_role, $allow_no_role->block_password_login( $no_role ) );
+	}
+
+	/**
+	 * Test that password resets are left alone by default.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_reset_allowed_by_default() {
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$editor = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+
+		$this->assertIsString( get_password_reset_key( $editor ) );
+	}
+
+	/**
+	 * Test that users who can't log in with a password can't reset it either.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_reset_blocked_for_roles() {
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(
+				array(
+					'password_login'       => 'roles',
+					'password_login_roles' => array( 'subscriber' ),
+					'login_button_text'    => 'Log in with SSO',
+				)
+			),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$editor     = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$subscriber = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+
+		$result = get_password_reset_key( $editor );
+		$this->assertWPError( $result );
+		$this->assertSame( 'password-reset-blocked', $result->get_error_code() );
+		$this->assertStringContainsString( '"Log in with SSO"', $result->get_error_message() );
+
+		$this->assertIsString( get_password_reset_key( $subscriber ) );
+	}
+
+	/**
+	 * Test that only users linked to the identity provider can't reset their password.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_reset_blocked_for_linked_users() {
+		$login_form = $this->create_login_form( array( 'password_login' => 'linked' ) );
+		$linked     = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$unlinked   = self::factory()->user->create_and_get( array( 'role' => 'administrator' ) );
+		update_user_option( $linked->ID, 'openid-connect-generic-subject-identity', 'idp-user-1', true );
+
+		$this->assertWPError( $login_form->block_password_reset( true, $linked->ID ) );
+		$this->assertTrue( $login_form->block_password_reset( true, $unlinked->ID ) );
+	}
+
+	/**
+	 * Test that a password reset already refused by WordPress or another plugin stays refused.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_reset_passes_through_earlier_refusals() {
+		$login_form = $this->create_login_form(
+			array(
+				'password_login'       => 'roles',
+				'password_login_roles' => array(),
+			)
+		);
+		$editor     = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$error      = new WP_Error( 'no_password_reset', 'Not allowed.' );
+
+		$this->assertFalse( $login_form->block_password_reset( false, $editor->ID ) );
+		$this->assertSame( $error, $login_form->block_password_reset( $error, $editor->ID ) );
+		$this->assertTrue( $login_form->block_password_reset( true, 0 ) );
+	}
+
+	/**
+	 * Test that an unknown Password Login value, such as a typo in OIDC_PASSWORD_LOGIN, blocks nobody.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_password_login_unknown_value_blocks_nobody() {
+		define( 'OIDC_PASSWORD_LOGIN', 'Roles' );
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'password_login'       => '',
+				'password_login_roles' => array( 'subscriber' ),
+			)
+		);
+		$this->assertSame( 'Roles', $settings->password_login );
+
+		OpenID_Connect_Generic_Login_Form::register(
+			$settings,
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$callbacks = $GLOBALS['wp_filter']['authenticate']->callbacks[30] ?? array();
+		$this->assertStringNotContainsString( 'block_password_login', implode( ',', array_keys( $callbacks ) ) );
+
+		$editor = self::factory()->user->create_and_get(
+			array(
+				'role'      => 'editor',
+				'user_pass' => 'real-password',
+			)
+		);
+
+		$this->assertInstanceOf( WP_User::class, wp_authenticate( $editor->user_login, 'real-password' ) );
+		$this->assertIsString( get_password_reset_key( $editor ) );
+
+		// Calling the checks directly with an unknown value blocks nobody either.
+		$login_form = $this->create_login_form(
+			array(
+				'password_login'       => 'Roles',
+				'password_login_roles' => array(),
+			)
+		);
+		$this->assertSame( $editor, $login_form->block_password_login( $editor ) );
+		$this->assertTrue( $login_form->block_password_reset( true, $editor->ID ) );
+	}
+
+	/**
+	 * Define test versions of the WooCommerce functions the plugin uses.
+	 *
+	 * WooCommerce isn't loaded in the tests, so tests that call this run in a separate
+	 * process. Each function reads its answer from $GLOBALS['oidc_test_woocommerce'].
+	 *
+	 * @param array $values The page the test is on: 'account_page' (bool) and 'endpoint' (string).
+	 *
+	 * @return void
+	 */
+	private function define_woocommerce_functions( $values = array() ) {
+		$GLOBALS['oidc_test_woocommerce'] = array_merge(
+			array(
+				'account_page' => true,
+				'endpoint'     => '',
+			),
+			$values
+		);
+
+		if ( ! function_exists( 'is_account_page' ) ) {
+			/**
+			 * Test version of WooCommerce's is_account_page().
+			 *
+			 * @return bool
+			 */
+			function is_account_page() {
+				return $GLOBALS['oidc_test_woocommerce']['account_page'];
+			}
+		}
+
+		if ( ! function_exists( 'is_wc_endpoint_url' ) ) {
+			/**
+			 * Test version of WooCommerce's is_wc_endpoint_url().
+			 *
+			 * @param string|false $endpoint The endpoint to check.
+			 *
+			 * @return bool
+			 */
+			function is_wc_endpoint_url( $endpoint = false ) {
+				return $endpoint === $GLOBALS['oidc_test_woocommerce']['endpoint'];
+			}
+		}
+
+		if ( ! function_exists( 'wc_get_page_permalink' ) ) {
+			/**
+			 * Test version of WooCommerce's wc_get_page_permalink().
+			 *
+			 * @param string $page The page slug.
+			 *
+			 * @return string
+			 */
+			function wc_get_page_permalink( $page ) {
+				return 'myaccount' === $page ? home_url( '/my-account/' ) : home_url( '/' );
+			}
+		}
+
+		if ( ! function_exists( 'wc_get_checkout_url' ) ) {
+			/**
+			 * Test version of WooCommerce's wc_get_checkout_url().
+			 *
+			 * @return string
+			 */
+			function wc_get_checkout_url() {
+				return home_url( '/checkout/' );
+			}
+		}
+	}
+
+	/**
+	 * Create a client wrapper whose login URL shows the page the user returns to.
+	 *
+	 * @return OpenID_Connect_Generic_Client_Wrapper
+	 */
+	private function create_woocommerce_client_wrapper() {
+		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
+		$client_wrapper->method( 'get_authentication_url' )->willReturnCallback(
+			function ( $atts = array() ) {
+				return 'https://idp.example.com/authorize?redirect_to=' . rawurlencode( $atts['redirect_to'] ?? '' );
+			}
+		);
+		return $client_wrapper;
+	}
+
+	/**
+	 * Create a login form with WooCommerce Auto Login.
+	 *
+	 * @return OpenID_Connect_Generic_Login_Form
+	 */
+	private function create_woocommerce_auto_login_form() {
+		return new OpenID_Connect_Generic_Login_Form(
+			$this->create_settings_stub( array( 'woocommerce_login' => 'auto' ) ),
+			$this->create_woocommerce_client_wrapper(),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+	}
+
+	/**
+	 * Run the WooCommerce Auto Login redirect and return where it redirected to, or null.
+	 *
+	 * @param OpenID_Connect_Generic_Login_Form $login_form The login form.
+	 *
+	 * @return string|null
+	 */
+	private function get_woocommerce_auto_redirect( $login_form ) {
+		// Stop at the redirect, before the exit.
+		$stop = function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+
+		try {
+			$login_form->handle_redirect_woocommerce_auto();
+			return null;
+		} catch ( RuntimeException $redirect ) {
+			return $redirect->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+		}
+	}
+
+	/**
+	 * Test that a logged out visit to My Account goes to the identity provider and back to My Account.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_redirects_my_account() {
+		$this->define_woocommerce_functions();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+
+		$this->assertSame(
+			'https://idp.example.com/authorize?redirect_to=' . rawurlencode( home_url( '/my-account/' ) ),
+			$this->get_woocommerce_auto_redirect( $this->create_woocommerce_auto_login_form() )
+		);
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login leaves other pages, lost password, form posts and logged in users alone.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_does_not_redirect() {
+		$this->define_woocommerce_functions();
+		$login_form = $this->create_woocommerce_auto_login_form();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+
+		$GLOBALS['oidc_test_woocommerce']['account_page'] = false;
+		$this->assertNull( $this->get_woocommerce_auto_redirect( $login_form ), 'Other pages' );
+		$GLOBALS['oidc_test_woocommerce']['account_page'] = true;
+
+		$GLOBALS['oidc_test_woocommerce']['endpoint'] = 'lost-password';
+		$this->assertNull( $this->get_woocommerce_auto_redirect( $login_form ), 'Lost password' );
+		$GLOBALS['oidc_test_woocommerce']['endpoint'] = '';
+
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$this->assertNull( $this->get_woocommerce_auto_redirect( $login_form ), 'Form posts' );
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertNull( $this->get_woocommerce_auto_redirect( $login_form ), 'Logged in users' );
+	}
+
+	/**
+	 * Test that logging out of My Account with WooCommerce Auto Login goes to the home page.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_logout_goes_home() {
+		$this->define_woocommerce_functions();
+		$login_form = $this->create_woocommerce_auto_login_form();
+
+		$this->assertSame( home_url( '/' ), $login_form->woocommerce_logout_redirect_url( home_url( '/my-account/' ) ) );
+		$this->assertSame( home_url( '/shop/' ), $login_form->woocommerce_logout_redirect_url( home_url( '/shop/' ) ), 'Other logout redirects are left alone' );
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login shows only the login button on checkout, returning to checkout.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_checkout_shows_button_only() {
+		$this->define_woocommerce_functions();
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub( array( 'woocommerce_login' => 'auto' ) ),
+			$this->create_woocommerce_client_wrapper(),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+
+		// WooCommerce's checkout login form, which the button replaces.
+		add_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_login_form', 10 );
+		if ( ! function_exists( 'woocommerce_checkout_login_form' ) ) {
+			/**
+			 * Test version of WooCommerce's checkout login form.
+			 *
+			 * @return void
+			 */
+			function woocommerce_checkout_login_form() {
+				echo '<form class="woocommerce-form-login">';
+			}
+		}
+
+		ob_start();
+		do_action( 'woocommerce_before_checkout_form' );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
+		$this->assertStringNotContainsString( 'woocommerce-form-login', $output, 'No username or password fields' );
+
+		// Without WooCommerce's checkout login reminder, neither the form nor the button is shown.
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );
+		add_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_login_form', 10 );
+		ob_start();
+		do_action( 'woocommerce_before_checkout_form' );
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login returns to the redirect_to the checkout block's "Log in" link sets.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_honours_redirect_to() {
+		$this->define_woocommerce_functions();
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET['redirect_to']       = home_url( '/checkout/' );
+
+		$this->assertSame(
+			'https://idp.example.com/authorize?redirect_to=' . rawurlencode( home_url( '/checkout/' ) ),
+			$this->get_woocommerce_auto_redirect( $this->create_woocommerce_auto_login_form() )
+		);
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login returns to the My Account endpoint that was asked for.
+	 *
+	 * An off-site redirect_to is ignored.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_returns_to_requested_endpoint() {
+		global $wp;
+
+		$this->define_woocommerce_functions( array( 'endpoint' => 'view-order' ) );
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET                      = array(
+			'redirect_to' => 'https://evil.example.com/',
+			'utm_source'  => 'order email',
+		);
+		$wp->request               = 'my-account/view-order/123';
+
+		$this->assertSame(
+			'https://idp.example.com/authorize?redirect_to=' . rawurlencode( home_url( '/my-account/view-order/123/?utm_source=order+email' ) ),
+			$this->get_woocommerce_auto_redirect( $this->create_woocommerce_auto_login_form() )
+		);
+	}
+
+	/**
+	 * Test that WooCommerce Auto Login adds the login button above the checkout block.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_auto_login_checkout_block_shows_button() {
+		$this->define_woocommerce_functions();
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		// Only the plugin's footer output is under test; core's wp_footer callbacks emit deprecation notices.
+		remove_all_actions( 'wp_footer' );
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(
+				array(
+					'woocommerce_login' => 'auto',
+					'login_button_icon' => '',
+				)
+			),
+			$this->create_woocommerce_client_wrapper(),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$block = '<div class="wp-block-woocommerce-checkout"></div>';
+
+		$output = apply_filters( 'render_block_woocommerce/checkout', $block );
+
+		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*wp-block-woocommerce-checkout/s', $output, 'Button above the block' );
+		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
+
+		ob_start();
+		do_action( 'wp_footer' );
+		$styles = ob_get_clean();
+		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$this->assertStringContainsString( '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
+
+		// Without WooCommerce's checkout login reminder, the block is unchanged.
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );
+		$this->assertSame( $block, apply_filters( 'render_block_woocommerce/checkout', $block ) );
+
+		// Logged in users see the block unchanged.
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertSame( $block, apply_filters( 'render_block_woocommerce/checkout', $block ) );
 	}
 
 }
