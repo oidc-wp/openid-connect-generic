@@ -763,12 +763,13 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	/**
 	 * Build a client wrapper with existing-user linking enabled.
 	 *
-	 * @param bool $link_unverified_users  Whether linking without a verified email is allowed.
-	 * @param bool $identify_with_username Whether users are matched by user name.
+	 * @param bool   $link_unverified_users  Whether linking without a verified email is allowed.
+	 * @param bool   $identify_with_username Whether users are matched by user name.
+	 * @param string $email_format           The Email Formatting setting.
 	 *
 	 * @return OpenID_Connect_Generic_Client_Wrapper
 	 */
-	private function create_linking_client_wrapper( bool $link_unverified_users, bool $identify_with_username = false ): OpenID_Connect_Generic_Client_Wrapper {
+	private function create_linking_client_wrapper( bool $link_unverified_users, bool $identify_with_username = false, string $email_format = '{email}' ): OpenID_Connect_Generic_Client_Wrapper {
 		$settings = new OpenID_Connect_Generic_Option_Settings(
 			array(
 				'link_existing_users'      => 1,
@@ -777,7 +778,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 				'create_if_does_not_exist' => 0,
 				'identity_key'             => 'preferred_username',
 				'nickname_key'             => 'preferred_username',
-				'email_format'             => '{email}',
+				'email_format'             => $email_format,
 				'displayname_format'       => '',
 			)
 		);
@@ -834,6 +835,53 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			$this->assertInstanceOf( WP_User::class, $result );
 			$this->assertSame( $user_id, $result->ID );
 			$this->assertSame( 'new-subject', get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( $expected_error, $result->get_error_code() );
+			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		}
+	}
+
+	/**
+	 * Email formats, email claims and settings for linking with email_verified true.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: bool, 3: string|null}>
+	 */
+	public function link_by_formatted_email_provider(): array {
+		return array(
+			'format gives the email claim'               => array( '{upn}', 'linked@example.com', false, null ),
+			'format gives the email claim in other case' => array( '{upn}', 'Linked@Example.com', false, null ),
+			'format gives another address'               => array( '{upn}', 'other@example.com', false, 'link-requires-verified-email' ),
+			'format gives another address, with opt-in'  => array( '{upn}', 'other@example.com', true, null ),
+			'format builds the address from a name'      => array( '{preferred_username}@example.com', 'other@example.com', false, 'link-requires-verified-email' ),
+		);
+	}
+
+	/**
+	 * A true email_verified claim only counts when the linked address is the email claim.
+	 *
+	 * @dataProvider link_by_formatted_email_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string      $email_format          The Email Formatting setting.
+	 * @param string      $email_claim           The email claim.
+	 * @param bool        $link_unverified_users Whether linking without a verified email is allowed.
+	 * @param string|null $expected_error        Expected WP_Error code, or null when the user should be linked.
+	 */
+	public function test_link_existing_user_by_formatted_email( string $email_format, string $email_claim, bool $link_unverified_users, ?string $expected_error ) {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		$user_claim = array(
+			'email'              => $email_claim,
+			'email_verified'     => true,
+			'upn'                => 'linked@example.com',
+			'preferred_username' => 'linked',
+		);
+
+		$result = $this->create_linking_client_wrapper( $link_unverified_users, false, $email_format )->create_new_user( 'new-subject', $user_claim );
+
+		if ( null === $expected_error ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
 		} else {
 			$this->assertWPError( $result );
 			$this->assertSame( $expected_error, $result->get_error_code() );
