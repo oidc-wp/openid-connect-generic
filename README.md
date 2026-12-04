@@ -63,6 +63,10 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 Requires PHP 8.2 and WordPress 6.7. Refresh tokens are used again: if your identity provider rejects them, users are logged out, so turn off Enable Refresh Token. With Alternate Redirect URI and WordPress in a subdirectory, the redirect URI changes; see the admin notice.
 
+### 3.11.7 ###
+
+SECURITY UPDATE: Hardens account linking.
+
 ### 3.11.6 ###
 
 SECURITY UPDATE: Hardens account linking, and fixes logins failing with "Cannot handle token with iat prior to" when the identity provider's clock is slightly ahead.
@@ -95,6 +99,10 @@ SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including 
 * Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
 * Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
 * Feature: New Login Button Icon setting, an optional icon shown before the button text and drawn in the button's text colour (#683).
+
+### 3.11.7 ###
+
+* Security: Hardened account linking and the lookup of linked users.
 
 ### 3.11.6 ###
 

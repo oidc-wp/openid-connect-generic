@@ -885,23 +885,32 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			)
 		);
 
-		// If we found existing users, grab the first one returned.
+		// Return the first user whose stored identity is the same string.
+		foreach ( $user_query->get_results() as $user ) {
+			$stored_identities = array_merge(
+				get_user_meta( $user->ID, 'openid-connect-generic-subject-identity', false ),
+				get_user_meta( $user->ID, $wpdb->get_blog_prefix() . 'openid-connect-generic-subject-identity', false )
+			);
+			if ( in_array( strval( $subject_identity ), array_map( 'strval', $stored_identities ), true ) ) {
+				return $user;
+			}
+		}
+
 		if ( $user_query->get_total() > 0 ) {
-			$users = $user_query->get_results();
-			return $users[0];
+			$this->logger->log( 'No user has exactly this subject identity; users with a similar one were ignored.', __METHOD__ );
 		}
 
 		return false;
 	}
 
 	/**
-	 * Avoid user_login collisions by incrementing.
+	 * Get the user name the IDP provides, before it is sanitized.
 	 *
 	 * @param array $user_claim The IDP authenticated user claim data.
 	 *
-	 * @return string|WP_Error
+	 * @return mixed The claim value, or an empty string when there is none.
 	 */
-	private function get_username_from_claim( $user_claim ) {
+	private function get_desired_username_from_claim( $user_claim ) {
 
 		// @var string $desired_username
 		$desired_username = '';
@@ -920,6 +929,20 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			$tmp = explode( '@', $user_claim['email'] );
 			$desired_username = $tmp[0];
 		}
+
+		return $desired_username;
+	}
+
+	/**
+	 * Avoid user_login collisions by incrementing.
+	 *
+	 * @param array $user_claim The IDP authenticated user claim data.
+	 *
+	 * @return string|WP_Error
+	 */
+	private function get_username_from_claim( $user_claim ) {
+
+		$desired_username = $this->get_desired_username_from_claim( $user_claim );
 		if ( empty( $desired_username ) ) {
 			// Nothing to build a name from.
 			return new WP_Error( 'no-username', __( 'No appropriate username found.', 'daggerhart-openid-connect-generic' ), $user_claim );
@@ -1234,12 +1257,30 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		// Before trying to create the user, first check if a matching user exists.
 		if ( $this->settings->link_existing_users ) {
 			$uid = null;
+			$claimed_value = '';
+			$stored_value = '';
 			if ( $this->settings->identify_with_username ) {
 				$uid = username_exists( $username );
+				if ( ! empty( $uid ) ) {
+					// Compare the user name before it is sanitized, without any email domain.
+					$desired_username = $this->get_desired_username_from_claim( $user_claim );
+					$claimed_value = is_scalar( $desired_username ) ? explode( '@', (string) $desired_username )[0] : '';
+					$stored_value = get_userdata( $uid )->user_login;
+				}
 			} else {
 				$uid = email_exists( $email );
+				if ( ! empty( $uid ) ) {
+					$claimed_value = trim( $email );
+					$stored_value = get_userdata( $uid )->user_email;
+				}
 			}
 			if ( ! empty( $uid ) ) {
+				// The matched user must have this same value, ignoring ASCII letter case.
+				if ( $this->lowercase_ascii( $claimed_value ) !== $this->lowercase_ascii( $stored_value ) ) {
+					$this->logger->log( "Existing user ($uid) not linked: its stored value differs from the claim.", __METHOD__ );
+					return new WP_Error( 'link-user-mismatch', __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' ), $user_claim );
+				}
+
 				$can_link = $this->validate_existing_user_link( $uid, $subject_identity, $user_claim );
 				if ( is_wp_error( $can_link ) ) {
 					return $can_link;
@@ -1331,7 +1372,8 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * Check whether an existing WordPress user may be linked to the authenticated IDP identity.
 	 *
 	 * Matching by email requires the IDP to confirm the email is verified, unless the
-	 * site opts in to linking without verification. Matching by user name always
+	 * site opts in to linking without verification. The confirmation only counts for
+	 * the address in the email claim. Matching by user name always
 	 * requires that opt-in. A user already linked to a different IDP identity is
 	 * never linked to another one.
 	 *
@@ -1345,6 +1387,20 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		$email_verified = $this->get_email_verified_from_claim( $user_claim );
 		$by_username = ! empty( $this->settings->identify_with_username );
 		$error_message = __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' );
+
+		// email_verified is about the email claim, so it only counts when that is the linked address.
+		if ( ! $by_username && true === $email_verified ) {
+			$linked_email = $this->get_email_from_claim( $user_claim );
+			$claim_email = isset( $user_claim['email'] ) ? $user_claim['email'] : '';
+			if (
+				! is_string( $linked_email ) ||
+				! is_string( $claim_email ) ||
+				'' === trim( $claim_email ) ||
+				$this->lowercase_ascii( trim( $linked_email ) ) !== $this->lowercase_ascii( trim( $claim_email ) )
+			) {
+				$email_verified = null;
+			}
+		}
 
 		if ( ! $by_username && false === $email_verified ) {
 			return new WP_Error( 'link-email-not-verified', $error_message, $user_claim );
@@ -1360,6 +1416,19 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Lowercase the letters A to Z only.
+	 *
+	 * Used in place of strtolower(), which follows the locale before PHP 8.2.
+	 *
+	 * @param string $value The text to lowercase.
+	 *
+	 * @return string
+	 */
+	private function lowercase_ascii( $value ) {
+		return strtr( $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
 	}
 
 	/**
