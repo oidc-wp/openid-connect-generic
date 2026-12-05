@@ -9,6 +9,8 @@
  * @license   http://www.gnu.org/licenses/gpl-2.0.txt GPL-2.0+
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * OpenID_Connect_Generic_Login_Form class.
  *
@@ -16,6 +18,8 @@
  *
  * @package OpenID_Connect_Generic
  * @category  Login
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic_Login_Form {
 
@@ -24,21 +28,21 @@ class OpenID_Connect_Generic_Login_Form {
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * Plugin client wrapper instance.
 	 *
 	 * @var OpenID_Connect_Generic_Client_Wrapper
 	 */
-	private $client_wrapper;
+	protected $client_wrapper;
 
 	/**
 	 * The client object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Client
 	 */
-	private $client;
+	protected $client;
 
 	/**
 	 * Whether a login button with an icon has been made on this page.
@@ -70,7 +74,7 @@ class OpenID_Connect_Generic_Login_Form {
 	 * @return void
 	 */
 	public static function register( $settings, $client_wrapper, $client ) {
-		$login_form = new self( $settings, $client_wrapper, $client );
+		$login_form = new static( $settings, $client_wrapper, $client );
 
 		// Alter the login form as dictated by settings.
 		add_filter( 'login_message', array( $login_form, 'handle_login_page' ), 99 );
@@ -201,13 +205,16 @@ class OpenID_Connect_Generic_Login_Form {
 				'acr_values' => $atts['acr_values'],
 			)
 		);
-		$href = esc_url_raw( $href );
+		$href = esc_url( $href );
 
-		$login_button = <<<HTML
-<div class="openid-connect-login-button" style="margin: 1em 0; text-align: center;">
-	<a class="button button-large" href="{$href}">{$icon}{$text}</a>
-</div>
-HTML;
+		$login_button = sprintf(
+			'<div class="openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
+			"\t" . '<a class="button button-large" href="%1$s">%2$s%3$s</a>' . "\n" .
+			'</div>',
+			$href,
+			$icon,
+			$text
+		);
 
 		return $login_button;
 	}
@@ -224,7 +231,12 @@ HTML;
 			return;
 		}
 		$mask = 'url("' . $icon_url . '") center/contain no-repeat';
-		echo '<style id="openid-connect-login-button-icon">.openid-connect-login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
+		$handle = 'openid-connect-login-button-icon';
+		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
+		wp_add_inline_style( $handle, '.openid-connect-login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}' );
+		wp_print_styles( $handle );
 	}
 
 	/**
@@ -233,14 +245,14 @@ HTML;
 	 * @return void
 	 */
 	public function remove_login_form() {
-		?>
-		<script type="text/javascript">
-			(function() {
+		// Runs on login_footer after the footer scripts were printed, so the
+		// script is printed directly, through the API rather than a literal tag.
+		wp_print_inline_script_tag(
+			'(function() {
 				var loginForm = document.getElementById("user_login").form;
 				var parent = loginForm.parentNode;
 				parent.removeChild(loginForm);
-			})();
-		</script>
-		<?php
+			})();'
+		);
 	}
 }

@@ -407,4 +407,28 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'dependencies are missing', $output );
 		$this->assertStringContainsString( '<code>composer install --no-dev</code>', $output );
 	}
+
+	/**
+	 * Test the auth URL shortcode callback escapes the URL for HTML.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_auth_url_shortcode_is_escaped() {
+
+		$client_wrapper = $this->oidc_plugin->client_wrapper;
+		$mock = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		// Shortcodes pass '' when there are no attributes.
+		$mock->method( 'get_authentication_url' )
+			->with( '' )
+			->willReturn( 'https://idp.example.com/authorize?response_type=code&scope=openid&state=abc' );
+		$this->oidc_plugin->client_wrapper = $mock;
+
+		$output = $this->oidc_plugin->make_auth_url( '' );
+
+		$this->oidc_plugin->client_wrapper = $client_wrapper;
+
+		$this->assertSame( 'https://idp.example.com/authorize?response_type=code&#038;scope=openid&#038;state=abc', $output );
+
+	}
+
 }

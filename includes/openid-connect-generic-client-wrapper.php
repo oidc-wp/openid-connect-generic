@@ -9,6 +9,8 @@
  * @license   http://www.gnu.org/licenses/gpl-2.0.txt GPL-2.0+
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * OpenID_Connect_Generic_Client_Wrapper class.
  *
@@ -16,6 +18,8 @@
  *
  * @package  OpenID_Connect_Generic
  * @category Authentication
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic_Client_Wrapper {
 
@@ -47,21 +51,21 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 *
 	 * @var OpenID_Connect_Generic_Client
 	 */
-	private $client;
+	protected $client;
 
 	/**
 	 * The settings object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * The logger object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Logger
 	 */
-	private $logger;
+	protected $logger;
 
 	/**
 	 * The return error onject.
@@ -95,7 +99,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return \OpenID_Connect_Generic_Client_Wrapper
 	 */
 	public static function register( OpenID_Connect_Generic_Client $client, OpenID_Connect_Generic_Option_Settings $settings, OpenID_Connect_Generic_Option_Logger $logger ) {
-		$client_wrapper  = new self( $client, $settings, $logger );
+		$client_wrapper  = new static( $client, $settings, $logger );
 
 		// Integrated logout.
 		if ( $settings->endpoint_end_session ) {
@@ -440,7 +444,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return array<string>|bool
 	 */
 	public function update_allowed_redirect_hosts( $allowed ) {
-		$host = parse_url( $this->settings->endpoint_end_session, PHP_URL_HOST );
+		$host = wp_parse_url( $this->settings->endpoint_end_session, PHP_URL_HOST );
 		if ( ! $host ) {
 			return false;
 		}
@@ -460,7 +464,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 */
 	public function get_end_session_logout_redirect_url( $redirect_url, $requested_redirect_to, $user ) {
 		$url = $this->settings->endpoint_end_session;
-		$query = parse_url( $url, PHP_URL_QUERY );
+		$query = wp_parse_url( $url, PHP_URL_QUERY );
 		$url .= $query ? '&' : '?';
 
 		// Prevent redirect back to the IDP when logging out in auto mode.
@@ -473,7 +477,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		if ( ! $token_response ) {
 			// Happens if non-openid login was used.
 			return $redirect_url;
-		} else if ( ! parse_url( $redirect_url, PHP_URL_HOST ) ) {
+		} else if ( ! wp_parse_url( $redirect_url, PHP_URL_HOST ) ) {
 			// Convert to absolute url if needed, site_url() to be friendly with non-standard (Bedrock) layout.
 			$redirect_url = site_url( $redirect_url );
 		}

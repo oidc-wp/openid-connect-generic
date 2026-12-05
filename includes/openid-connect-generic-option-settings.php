@@ -9,6 +9,8 @@
  * @license   http://www.gnu.org/licenses/gpl-2.0.txt GPL-2.0+
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * OpenId_Connect_Generic_Option_Settings class.
  *
@@ -80,21 +82,21 @@ class OpenID_Connect_Generic_Option_Settings {
 	 *
 	 * @var array<mixed>
 	 */
-	private $values;
+	protected $values;
 
 	/**
 	 * Default plugin settings values.
 	 *
 	 * @var array<mixed>
 	 */
-	private $default_settings;
+	protected $default_settings;
 
 	/**
 	 * List of settings that can be defined by environment variables.
 	 *
 	 * @var array<string,string>
 	 */
-	private $environment_settings = array(
+	protected $environment_settings = array(
 		'client_id'                 => 'OIDC_CLIENT_ID',
 		'client_secret'             => 'OIDC_CLIENT_SECRET',
 		'endpoint_end_session'      => 'OIDC_ENDPOINT_LOGOUT_URL',
