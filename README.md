@@ -2,7 +2,7 @@
 **Contributors:** [daggerhart](https://profiles.wordpress.org/daggerhart/), [tnolte](https://profiles.wordpress.org/tnolte/)  
 **Tags:** security, login, oauth2, openidconnect, apps, authentication, autologin, sso  
 **Requires at least:** 6.7  
-**Tested up to:** 7.1  
+**Tested up to:** 7.2  
 **Stable tag:** 3.12.0  
 **Requires PHP:** 8.2  
 **License:** GPLv2 or later  
@@ -87,7 +87,7 @@ SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including 
 
 ### 3.12.0 ###
 
-* Requirements: Minimum PHP raised to 8.2 and minimum WordPress to 6.7. Tested up to WordPress 7.1.
+* Requirements: Minimum PHP raised to 8.2 and minimum WordPress to 6.7. Tested up to WordPress 7.2.
 * Fix: Microsoft Entra ID multitenant apps failed issuer validation. Set the Issuer to `https://login.microsoftonline.com/{tenantid}/v2.0`, and `{tenantid}` is replaced with each token's tenant ID (#682).
 * Fix: Logins failed with "Incorrect user claim" when the IDP sent the userinfo `sub` as a number and the ID token `sub` as a string. A missing or empty `sub` is now rejected (#673).
 * Fix: Refresh tokens weren't used since 3.10.4, because the refresh check was added to `init` too late to run. With Enable Refresh Token on (the default), access tokens are refreshed again when they expire, and a user is logged out if the identity provider rejects the refresh (#675).
