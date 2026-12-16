@@ -1,10 +1,10 @@
 === OpenID Connect Generic Client ===
 Contributors: daggerhart, tnolte
 Tags: security, login, oauth2, openidconnect, apps, authentication, autologin, sso
-Requires at least: 5.0
-Tested up to: 7.1
-Stable tag: 3.11.7
-Requires PHP: 8.0
+Requires at least: 6.7
+Tested up to: 7.2
+Stable tag: 3.12.0
+Requires PHP: 8.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,9 +23,19 @@ Please submit issues to the Github repo: https://github.com/oidc-wp/openid-conne
 
 == Installation ==
 
-1. Upload to the `/wp-content/plugins/` directory
-1. Activate the plugin
-1. Visit Settings > OpenID Connect and configure to meet your needs
+1. In WordPress, go to Plugins > Add New, search for "OpenID Connect Generic", then install and activate it.
+1. Go to Settings > OpenID Connect Client and configure it for your identity provider.
+
+To install manually, download the zip from https://wordpress.org/plugins/daggerhart-openid-connect-generic/ and upload it under Plugins > Add New > Upload Plugin. Don't use GitHub's "Download ZIP": it doesn't include the plugin's dependencies.
+
+= Installing with Composer =
+
+* WPackagist: `composer require wpackagist-plugin/daggerhart-openid-connect-generic` installs the WordPress.org package.
+* Packagist: `composer require daggerhart/openid-connect-generic` installs the dependencies in your project's `vendor/` folder, so your site must load the project's `vendor/autoload.php` (Bedrock does). Supported from 3.12.0.
+
+= Installing from source =
+
+Clone the repository and run `composer install --no-dev` in the plugin folder before activating it.
 
 == Frequently Asked Questions ==
 
@@ -49,6 +59,10 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 == Upgrade Notice ==
 
+= 3.12.0 =
+
+Requires PHP 8.2 and WordPress 6.7. Refresh tokens are used again: if your identity provider rejects them, users are logged out, so turn off Enable Refresh Token. With Alternate Redirect URI and WordPress in a subdirectory, the redirect URI changes; see the admin notice.
+
 = 3.11.7 =
 
 SECURITY UPDATE: Hardens account linking.
@@ -70,6 +84,21 @@ SECURITY UPDATE: Hardens login and account linking. Requires PHP 8.0. If you use
 SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including JWT signature bypass and SSRF protection. Update immediately and configure JWKS endpoint in settings.
 
 == Changelog ==
+
+= 3.12.0 =
+
+* Requirements: Minimum PHP raised to 8.2 and minimum WordPress to 6.7. Tested up to WordPress 7.2.
+* Fix: Microsoft Entra ID multitenant apps failed issuer validation. Set the Issuer to `https://login.microsoftonline.com/{tenantid}/v2.0`, and `{tenantid}` is replaced with each token's tenant ID (#682).
+* Fix: Logins failed with "Incorrect user claim" when the IDP sent the userinfo `sub` as a number and the ID token `sub` as a string. A missing or empty `sub` is now rejected (#673).
+* Fix: Refresh tokens weren't used since 3.10.4, because the refresh check was added to `init` too late to run. With Enable Refresh Token on (the default), access tokens are refreshed again when they expire, and a user is logged out if the identity provider rejects the refresh (#675).
+* Fix: The token request no longer sends `scope`, which some identity providers, such as OpenIddict, reject. Providers that need it can add it back with the `openid-connect-generic-alter-request` filter (#497).
+* Fix: Sites that install the plugin with Composer had a fatal error on load since 3.11.0, because the plugin required its own `vendor/autoload.php`. It now uses the project's autoloader when its own `vendor/` folder is missing, and shows an admin notice instead of a fatal error if its dependencies can't be found (#655).
+* Fix: With Alternate Redirect URI enabled, sites with WordPress in a subdirectory (such as Bedrock) sent a callback URL under the WordPress directory, which returned a 404. The callback URL is now relative to the site's home URL (#666). Affected sites see an admin notice with the old and new redirect URIs after updating.
+* Fix: Logins could fail with "headers already sent" on PHP 8.5 when Redirect Back to Origin Page was enabled and errors were displayed, because of a "Using null as an array offset" deprecation (#718).
+* Improvement: Settings and the logger read their option name from `get_option_name()`, so a subclass can store them under a different option (#667).
+* Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
+* Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
+* Feature: New Login Button Icon setting, an optional icon shown before the button text and drawn in the button's text colour (#683).
 
 = 3.11.7 =
 

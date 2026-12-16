@@ -107,8 +107,10 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		add_filter( 'openid-connect-generic-alter-request', array( $client_wrapper, 'alter_request' ), 10, 2 );
 
 		// Ensure tokens are refreshed before they expire.
+		// Priority 11 runs after the default priority-10 init callbacks, ensuring
+		// session and auth state are fully initialised before checking token freshness.
 		if ( $settings->token_refresh_enable ) {
-			add_action( 'init', array( $client_wrapper, 'ensure_tokens_still_fresh' ) );
+			add_action( 'init', array( $client_wrapper, 'ensure_tokens_still_fresh' ), 11 );
 		}
 
 		if ( is_admin() ) {
@@ -181,7 +183,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 				$redirect_url = home_url( '?' . $wp->query_string );
 			}
 			if ( ! empty( $wp->request ) ) {
-				$redirect_url = home_url( add_query_arg( null, null ) );
+				$redirect_url = home_url( add_query_arg( array() ) );
 				// @phpstan-ignore-next-line
 				if ( $wp->did_permalink ) {
 					$redirect_url = home_url( add_query_arg( $_GET, trailingslashit( $wp->request ) ) );
@@ -808,6 +810,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return void
 	 */
 	public function login_user( $user, $token_response, $id_token_claim, $user_claim, $subject_identity ): void {
+		// Capture the time so that access token expiration can be calculated later.
+		$token_response['time'] = time();
+
 		// Store the tokens for future reference.
 		update_user_option( $user->ID, 'openid-connect-generic-last-token-response', $token_response );
 		update_user_option( $user->ID, 'openid-connect-generic-last-id-token-claim', $id_token_claim );
