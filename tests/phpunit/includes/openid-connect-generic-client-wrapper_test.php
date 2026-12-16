@@ -429,6 +429,60 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that the first request after login does not refresh the new tokens.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 */
+	public function test_ensure_tokens_still_fresh_skips_right_after_login() {
+		$user = $this->factory()->user->create_and_get();
+
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->expects( $this->never() )->method( 'request_new_tokens' );
+
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'token_refresh_enable' => 1,
+			)
+		);
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger );
+
+		// Make the session cookie set by login_user() visible to the next "request".
+		$capture_cookie = function ( $cookie ) {
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $cookie;
+		};
+		add_action( 'set_logged_in_cookie', $capture_cookie );
+
+		// A token response as the IDP returns it: no 'time' key.
+		$client_wrapper->login_user(
+			$user,
+			array(
+				'access_token'  => 'fresh_access_token',
+				'expires_in'    => 300,
+				'refresh_token' => 'fresh_refresh_token',
+				'id_token'      => 'fresh_id_token',
+			),
+			array( 'sub' => 'test_subject' ),
+			array( 'sub' => 'test_subject' ),
+			'test_subject'
+		);
+
+		$stored_token = get_user_option( 'openid-connect-generic-last-token-response', $user->ID );
+		$this->assertArrayHasKey( 'time', $stored_token, 'login_user() should record when the tokens were received' );
+		$this->assertEqualsWithDelta( time(), $stored_token['time'], 5 );
+
+		wp_set_current_user( $user->ID );
+		$client_wrapper->ensure_tokens_still_fresh();
+
+		// Cleanup.
+		remove_action( 'set_logged_in_cookie', $capture_cookie );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( 0 );
+		WP_Session_Tokens::get_instance( $user->ID )->destroy_all();
+	}
+
+	/**
 	 * Test that login_user stores tokens and claims using user_option.
 	 *
 	 * @group ClientWrapperTests
