@@ -363,6 +363,79 @@ class OpenID_Connect_Generic_JWT_Validator {
 	}
 
 	/**
+	 * Parse the JWKS into keys, skipping keys that can't verify signatures.
+	 *
+	 * A JWKS may also hold encryption keys, or keys the JWT library doesn't
+	 * support (such as EC P-521). Skip those instead of failing the whole set.
+	 *
+	 * @param array $jwks    The JWKS array with keys.
+	 * @param array $skipped Set to the reason for each skipped key, by key ID.
+	 *
+	 * @return array<string, Key> The usable keys, by key ID.
+	 *
+	 * @throws UnexpectedValueException When the JWKS holds no usable key.
+	 */
+	private function parse_key_set( $jwks, &$skipped ) {
+		$keys = array();
+		$skipped = array();
+
+		if ( empty( $jwks['keys'] ) || ! is_array( $jwks['keys'] ) ) {
+			throw new UnexpectedValueException( 'JWK Set did not contain any keys' );
+		}
+
+		foreach ( $jwks['keys'] as $index => $jwk ) {
+			$kid = is_array( $jwk ) && isset( $jwk['kid'] ) && is_scalar( $jwk['kid'] ) ? (string) $jwk['kid'] : (string) $index;
+
+			if ( ! is_array( $jwk ) ) {
+				$skipped[ $kid ] = 'not a JSON object';
+				continue;
+			}
+
+			// Only signature keys verify signatures (RFC 7517 section 4.2).
+			if ( isset( $jwk['use'] ) && 'sig' !== $jwk['use'] ) {
+				$skipped[ $kid ] = 'not a signature key';
+				continue;
+			}
+
+			try {
+				$key = JWK::parseKey( $jwk );
+			} catch ( Exception $e ) {
+				$skipped[ $kid ] = $e->getMessage();
+				continue;
+			}
+
+			if ( null !== $key ) {
+				$keys[ $kid ] = $key;
+			}
+		}
+
+		if ( empty( $keys ) ) {
+			throw new UnexpectedValueException( 'No usable keys found in JWK Set' );
+		}
+
+		return $keys;
+	}
+
+	/**
+	 * Say why the token's key is unusable, instead of reporting an unknown "kid".
+	 *
+	 * @param mixed              $token_kid    The "kid" from the token header.
+	 * @param array<string, Key> $keys         The usable keys, by key ID.
+	 * @param array              $skipped_keys The reason for each skipped key, by key ID.
+	 *
+	 * @return void
+	 *
+	 * @throws UnexpectedValueException When the token names a skipped key.
+	 */
+	private function check_token_key_was_not_skipped( $token_kid, $keys, $skipped_keys ) {
+		if ( is_string( $token_kid ) && ! isset( $keys[ $token_kid ] ) && isset( $skipped_keys[ $token_kid ] ) ) {
+			throw new UnexpectedValueException(
+				sprintf( 'the ID token is signed with key "%s", which can\'t be used: %s', esc_html( $token_kid ), esc_html( $skipped_keys[ $token_kid ] ) )
+			);
+		}
+	}
+
+	/**
 	 * Validate and verify an ID token.
 	 *
 	 * @param string $id_token The JWT ID token to validate.
@@ -394,12 +467,16 @@ class OpenID_Connect_Generic_JWT_Validator {
 		// Verify JWT signature and decode.
 		try {
 			// Parse JWKS into Key objects.
-			$keys = JWK::parseKeySet( $jwks );
+			$skipped_keys = array();
+			$keys = $this->parse_key_set( $jwks, $skipped_keys );
+			$token_kid = $this->get_jwt_header_kid( $id_token );
+
+			$this->check_token_key_was_not_skipped( $token_kid, $keys, $skipped_keys );
 
 			// OpenID Connect Core 1.0 section 10.1 only requires a "kid" in the
 			// JWT header when the JWKS holds more than one key, so verify a token
 			// without one against the only key.
-			if ( 1 === count( $keys ) && null === $this->get_jwt_header_kid( $id_token ) ) {
+			if ( 1 === count( $keys ) && null === $token_kid ) {
 				$keys = reset( $keys );
 			}
 

@@ -317,6 +317,146 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Build a claims payload that passes claim validation.
+	 *
+	 * @return array The JWT payload.
+	 */
+	private function create_valid_payload() {
+		$now = time();
+		return array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+	}
+
+	/**
+	 * A JWK with a curve the JWT library doesn't support.
+	 *
+	 * @param string $kid The key ID.
+	 *
+	 * @return array The JWK.
+	 */
+	private function create_p521_jwk( $kid ) {
+		return array(
+			'kty' => 'EC',
+			'crv' => 'P-521',
+			'alg' => 'ES512',
+			'use' => 'sig',
+			'kid' => $kid,
+			'x' => 'AHKZLLOsCOzz5cY97ewNUajB957y-C-U88c3v13nmGZx6sYl_oJXu9A5RkTKqjqvjyekWF-7ytDyRXYgCF5cj0Kt',
+			'y' => 'AdymlHvOiLxXkEhayXQnNCvDX4h9htZaCJN34kfmC6pV5OhQHiraVySsUdaQkAgDPrwQrJmbnX9cwlGfP-HqHZR1',
+		);
+	}
+
+	/**
+	 * Unusable keys elsewhere in the JWKS don't stop the token's own key from verifying it.
+	 *
+	 * @dataProvider unusable_jwk_provider
+	 *
+	 * @param string $unusable_key Which unusable key to add to the JWKS.
+	 */
+	public function test_jwt_validation_skips_unusable_keys( $unusable_key ) {
+		$jwks = $this->create_jwks();
+		$jwks['keys'][] = $this->create_unusable_jwk( $unusable_key, 'other-key-id' );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		if ( is_wp_error( $result ) ) {
+			$this->fail( 'Validation should skip the unusable key. Error: ' . $result->get_error_message() );
+		}
+
+		$this->assertSame( 'user123', $result['sub'] );
+	}
+
+	/**
+	 * A token signed with an unusable key fails with the reason.
+	 *
+	 * @dataProvider unusable_jwk_provider
+	 *
+	 * @param string $unusable_key    Which unusable key the token's "kid" names.
+	 * @param string $expected_reason Text expected in the error message.
+	 */
+	public function test_jwt_validation_reports_unusable_token_key( $unusable_key, $expected_reason ) {
+		$jwks = $this->create_jwks();
+		$jwks['keys'][] = $this->create_unusable_jwk( $unusable_key, 'unusable-key-id' );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', 'unusable-key-id' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+		$this->assertStringContainsString( 'unusable-key-id', $result->get_error_message() );
+		$this->assertStringContainsString( $expected_reason, $result->get_error_message() );
+	}
+
+	/**
+	 * Unusable keys and the reason reported for each.
+	 *
+	 * @return array Key names and expected reasons.
+	 */
+	public function unusable_jwk_provider() {
+		return array(
+			'unsupported curve' => array( 'p521', 'unsupported EC curve' ),
+			'encryption key' => array( 'enc', 'not a signature key' ),
+		);
+	}
+
+	/**
+	 * Build an unusable JWK.
+	 *
+	 * @param string $type p521 or enc.
+	 * @param string $kid  The key ID.
+	 *
+	 * @return array The JWK.
+	 */
+	private function create_unusable_jwk( $type, $kid ) {
+		if ( 'p521' === $type ) {
+			return $this->create_p521_jwk( $kid );
+		}
+
+		$jwk = $this->create_jwks()['keys'][0];
+		$jwk['use'] = 'enc';
+		$jwk['kid'] = $kid;
+		return $jwk;
+	}
+
+	/**
+	 * A token without "kid" verifies when the JWKS has one signature key and only unusable keys besides.
+	 */
+	public function test_jwt_validation_without_kid_with_one_usable_key() {
+		$jwks = $this->create_jwks();
+		$jwks['keys'][] = $this->create_p521_jwk( 'p521-key-id' );
+		$jwks['keys'][] = $this->create_unusable_jwk( 'enc', 'enc-key-id' );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', null ) );
+
+		if ( is_wp_error( $result ) ) {
+			$this->fail( 'Validation should use the only usable key. Error: ' . $result->get_error_message() );
+		}
+
+		$this->assertSame( 'user123', $result['sub'] );
+	}
+
+	/**
+	 * A JWKS without any usable key fails.
+	 */
+	public function test_jwt_validation_fails_without_usable_keys() {
+		$jwks = array( 'keys' => array( $this->create_p521_jwk( 'test-key-id' ) ) );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+		$this->assertStringContainsString( 'No usable keys', $result->get_error_message() );
+	}
+
+	/**
 	 * Test that validation fails with an expired token.
 	 */
 	public function test_jwt_validation_fails_with_expired_token() {
