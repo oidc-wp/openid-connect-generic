@@ -33,7 +33,7 @@ jobs:
       matrix:
         job-name: ['Unit Test']
         php-version: ${{ fromJSON(github.event_name == 'pull_request' && '["8.2", "8.5"]' || '["8.2", "8.3", "8.4", "8.5"]') }}
-        wordpress-version: ${{ fromJSON(github.event_name == 'pull_request' && '["6.7.*", "7.1.*"]' || '["6.7.*", "6.8.*", "6.9.*", "7.0.*", "7.1.*"]') }}
+        wordpress-version: ${{ fromJSON(github.event_name == 'pull_request' && '["6.7.*", "7.2.*"]' || '["6.7.*", "6.8.*", "6.9.*", "7.0.*", "7.1.*", "7.2.*"]') }}
         wp-multisite-mode: [0]
         bleeding-edge: [false]
         include:
@@ -45,7 +45,7 @@ jobs:
           - job-name: 'Unit Test Multisite Compatibility Requirements'
             bleeding-edge: false
             php-version: '8.4'
-            wordpress-version: '7.1.*'
+            wordpress-version: '7.2.*'
             wp-multisite-mode: 1
 
     name: '${{ matrix.job-name }} (PHP:${{ matrix.php-version }}/WP:${{ matrix.wordpress-version }})'

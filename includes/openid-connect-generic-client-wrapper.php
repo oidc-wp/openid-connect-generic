@@ -810,6 +810,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return void
 	 */
 	public function login_user( $user, $token_response, $id_token_claim, $user_claim, $subject_identity ): void {
+		// Capture the time so that access token expiration can be calculated later.
+		$token_response['time'] = time();
+
 		// Store the tokens for future reference.
 		update_user_option( $user->ID, 'openid-connect-generic-last-token-response', $token_response );
 		update_user_option( $user->ID, 'openid-connect-generic-last-id-token-claim', $id_token_claim );
