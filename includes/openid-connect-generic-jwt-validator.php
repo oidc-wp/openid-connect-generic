@@ -52,11 +52,19 @@ class OpenID_Connect_Generic_JWT_Validator {
 	const RETRY_AFTER_MAX = 86400;
 
 	/**
-	 * Fewest seconds between fetches of the JWKS for a key that isn't cached.
+	 * Fewest seconds between fetches of the JWKS for a key that isn't cached,
+	 * and the shortest cache lifetime an IDP's Cache-Control max-age can set.
 	 *
 	 * @var int
 	 */
 	const REFRESH_MIN_INTERVAL = 300;
+
+	/**
+	 * Longest cache lifetime, in seconds, that an IDP's Cache-Control max-age can set.
+	 *
+	 * @var int
+	 */
+	const REFRESH_MAX_INTERVAL = 86400;
 
 	/**
 	 * How much of a failed JWKS response body to log, in bytes.
@@ -150,7 +158,8 @@ class OpenID_Connect_Generic_JWT_Validator {
 	 *
 	 * The last keys fetched successfully are kept, and used when a refresh fails.
 	 * After a failed fetch, the next one waits: RETRY_MIN_DELAY at first, doubling
-	 * with each failure up to RETRY_MAX_DELAY, unless the IDP sends Retry-After.
+	 * with each failure up to RETRY_MAX_DELAY. A longer Retry-After from the IDP
+	 * extends the wait, up to RETRY_AFTER_MAX.
 	 *
 	 * @param bool $refresh Fetch again before the cache expires, as when the token's key isn't cached.
 	 *                      At most once per REFRESH_MIN_INTERVAL.
@@ -175,7 +184,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 			}
 
 			$this->logger->log(
-				sprintf( 'JWKS unavailable, next retry at %s.', wp_date( 'H:i', $state['retry_at'] ) ),
+				sprintf( 'JWKS unavailable, next retry at %s.', wp_date( 'Y-m-d H:i', $state['retry_at'] ) ),
 				'jwks-fetch-failed'
 			);
 			return new WP_Error(
@@ -187,21 +196,27 @@ class OpenID_Connect_Generic_JWT_Validator {
 		$result = $this->request_jwks();
 
 		if ( is_wp_error( $result ) ) {
-			++$state['failures'];
-			$delay = min( self::RETRY_MIN_DELAY * ( 2 ** min( $state['failures'] - 1, 10 ) ), self::RETRY_MAX_DELAY );
+			// Another request may have stored new keys while this one waited for the IDP.
+			$latest = $this->get_jwks_state( true );
+			if ( $latest['fetched'] > $state['fetched'] && ! empty( $latest['jwks'] ) ) {
+				return $latest['jwks'];
+			}
+
+			++$latest['failures'];
+			$delay = min( self::RETRY_MIN_DELAY * ( 2 ** min( $latest['failures'] - 1, 10 ) ), self::RETRY_MAX_DELAY );
 			$error_data = $result->get_error_data();
 			if ( is_array( $error_data ) && ! empty( $error_data['retry_after'] ) ) {
-				$delay = min( (int) $error_data['retry_after'], self::RETRY_AFTER_MAX );
+				$delay = max( $delay, min( (int) $error_data['retry_after'], self::RETRY_AFTER_MAX ) );
 			}
-			$state['retry_at'] = $now + $delay;
-			$this->save_jwks_state( $state );
+			$latest['retry_at'] = $now + $delay;
+			$this->save_jwks_state( $latest );
 
-			return $has_keys ? $state['jwks'] : $result;
+			return ! empty( $latest['jwks'] ) ? $latest['jwks'] : $result;
 		}
 
-		// The IDP's max-age wins over the setting. A TTL of 0 or less in the setting never expires.
+		// The IDP's max-age, within our bounds, wins over the setting. A TTL of 0 or less in the setting never expires.
 		if ( null !== $result['max_age'] ) {
-			$expires = $now + $result['max_age'];
+			$expires = $now + max( self::REFRESH_MIN_INTERVAL, min( $result['max_age'], self::REFRESH_MAX_INTERVAL ) );
 		} elseif ( (int) $this->cache_ttl > 0 ) {
 			$expires = $now + (int) $this->cache_ttl;
 		} else {
@@ -256,7 +271,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 
 		$jwks = json_decode( wp_remote_retrieve_body( $response ), true );
 
-		if ( ! is_array( $jwks ) || ! isset( $jwks['keys'] ) ) {
+		if ( ! is_array( $jwks ) || ! $this->has_usable_key( $jwks ) ) {
 			$error = new WP_Error(
 				'jwks-invalid-format',
 				__( 'Invalid JWKS format received from identity provider.', 'daggerhart-openid-connect-generic' ),
@@ -270,6 +285,29 @@ class OpenID_Connect_Generic_JWT_Validator {
 			'jwks'    => $jwks,
 			'max_age' => $this->get_max_age( $response ),
 		);
+	}
+
+	/**
+	 * Check whether a JWKS holds at least one key that can verify signatures.
+	 *
+	 * A response without one must not replace the last good keys.
+	 *
+	 * @param array $jwks The JWKS array.
+	 *
+	 * @return bool
+	 */
+	private function has_usable_key( $jwks ) {
+		// Keys without "alg" get one from the token later, so any algorithm will do here.
+		$jwks = $this->enrich_jwks_with_alg( $jwks, '' );
+		$skipped = array();
+
+		try {
+			$this->parse_key_set( $jwks, $skipped );
+		} catch ( Exception $e ) {
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
@@ -291,7 +329,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 			'content_type'  => wp_remote_retrieve_header( $response, 'content-type' ),
 			'retry_after'   => wp_remote_retrieve_header( $response, 'retry-after' ),
 			'cache_control' => wp_remote_retrieve_header( $response, 'cache-control' ),
-			'body'          => substr( $body, 0, self::LOGGED_BODY_LENGTH ),
+			'body'          => mb_strcut( $body, 0, self::LOGGED_BODY_LENGTH, 'UTF-8' ),
 		);
 	}
 
@@ -323,7 +361,11 @@ class OpenID_Connect_Generic_JWT_Validator {
 	 * @return int|null Seconds, or null when the response has none.
 	 */
 	private function get_retry_after( $response ) {
-		$retry_after = trim( (string) wp_remote_retrieve_header( $response, 'retry-after' ) );
+		$retry_after = wp_remote_retrieve_header( $response, 'retry-after' );
+		if ( is_array( $retry_after ) ) {
+			$retry_after = reset( $retry_after );
+		}
+		$retry_after = trim( (string) $retry_after );
 
 		if ( '' === $retry_after ) {
 			return null;
@@ -333,21 +375,32 @@ class OpenID_Connect_Generic_JWT_Validator {
 			return (int) $retry_after;
 		}
 
-		$retry_at = strtotime( $retry_after );
+		// Only the HTTP date format (RFC 9110 section 5.6.7), not relative text such as "tomorrow".
+		$retry_at = DateTime::createFromFormat( 'D, d M Y H:i:s \G\M\T', $retry_after, new DateTimeZone( 'UTC' ) );
 		if ( false === $retry_at ) {
 			return null;
 		}
 
-		return max( 0, $retry_at - time() );
+		return max( 0, $retry_at->getTimestamp() - time() );
 	}
 
 	/**
 	 * Get the stored JWKS state for this JWKS URI.
 	 *
+	 * @param bool $reload Read the database again instead of this request's cache.
+	 *
 	 * @return array{jwks: array|null, fetched: int, expires: int, failures: int, retry_at: int}
 	 */
-	private function get_jwks_state() {
-		$state = get_option( $this->get_jwks_option_name(), array() );
+	private function get_jwks_state( $reload = false ) {
+		$option_name = $this->get_jwks_option_name();
+		if ( $reload ) {
+			wp_cache_delete( $option_name, 'options' );
+		}
+
+		$state = get_option( $option_name, false );
+		if ( false === $state ) {
+			$state = $this->migrate_legacy_jwks();
+		}
 		if ( ! is_array( $state ) ) {
 			$state = array();
 		}
@@ -359,6 +412,37 @@ class OpenID_Connect_Generic_JWT_Validator {
 			'failures' => isset( $state['failures'] ) ? (int) $state['failures'] : 0,
 			'retry_at' => isset( $state['retry_at'] ) ? (int) $state['retry_at'] : 0,
 		);
+	}
+
+	/**
+	 * Move keys cached by earlier versions in a transient into the JWKS state.
+	 *
+	 * They count as expired, so they're only used when a fresh fetch fails.
+	 *
+	 * @return array The JWKS state, empty when there was nothing to move.
+	 */
+	private function migrate_legacy_jwks() {
+		$transient_name = 'openid_connect_jwks_' . md5( $this->jwks_uri );
+		$legacy_jwks = get_transient( $transient_name );
+		if ( false === $legacy_jwks ) {
+			return array();
+		}
+
+		delete_transient( $transient_name );
+		if ( ! is_array( $legacy_jwks ) || ! $this->has_usable_key( $legacy_jwks ) ) {
+			return array();
+		}
+
+		$state = array(
+			'jwks'     => $legacy_jwks,
+			'fetched'  => 0,
+			'expires'  => 1,
+			'failures' => 0,
+			'retry_at' => 0,
+		);
+		$this->save_jwks_state( $state );
+
+		return $state;
 	}
 
 	/**
