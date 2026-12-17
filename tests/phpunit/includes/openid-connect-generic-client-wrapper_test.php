@@ -1116,6 +1116,28 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A true email_verified doesn't cover an address taken from a list claim, so linking by it requires the opt-in.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_link_existing_user_by_list_claim_email_requires_opt_in() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		$user_claim = array(
+			'emails'             => array( 'linked@example.com', 'other@example.com' ),
+			'email_verified'     => true,
+			'preferred_username' => 'linked',
+		);
+
+		$refused = $this->create_linking_client_wrapper( false, false, '{emails}' )->create_new_user( 'new-subject', $user_claim );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'link-requires-verified-email', $refused->get_error_code() );
+
+		$linked = $this->create_linking_client_wrapper( true, false, '{emails}' )->create_new_user( 'new-subject', $user_claim );
+		$this->assertInstanceOf( WP_User::class, $linked );
+		$this->assertSame( $user_id, $linked->ID );
+	}
+
+	/**
 	 * Linking by user name requires the opt-in setting, whatever the email claim says.
 	 *
 	 * @group ClientWrapperTests
