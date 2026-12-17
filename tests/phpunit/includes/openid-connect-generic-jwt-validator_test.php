@@ -473,7 +473,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	 */
 	public function unusable_jwk_provider() {
 		return array(
-			'unsupported curve' => array( 'p521', 'unsupported EC curve' ),
+			'unsupported curve' => array( 'p521', 'unsupported key type or curve' ),
 			'encryption key' => array( 'enc', 'not a signature key' ),
 		);
 	}
