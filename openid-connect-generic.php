@@ -214,7 +214,21 @@ class OpenID_Connect_Generic {
 			add_action( 'admin_init', array( $this, 'dismiss_admin_notice_link_unverified_users' ) );
 			add_action( 'admin_notices', array( $this, 'admin_notice_redirect_uri_changed' ) );
 			add_action( 'admin_init', array( $this, 'dismiss_admin_notice_redirect_uri_changed' ) );
+			// Runs on every save, even when nothing changed.
+			add_filter( 'pre_update_option_' . $this->settings->get_option_name(), array( $this, 'reset_jwks_retry_wait' ) );
 		}
+	}
+
+	/**
+	 * Let the next login fetch the JWKS at once after the settings are saved.
+	 *
+	 * @param mixed $value The settings being saved.
+	 *
+	 * @return mixed The settings, unchanged.
+	 */
+	public function reset_jwks_retry_wait( $value ) {
+		OpenID_Connect_Generic_JWT_Validator::reset_retry_waits();
+		return $value;
 	}
 
 	/**

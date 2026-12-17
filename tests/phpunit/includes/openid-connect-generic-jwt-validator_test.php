@@ -576,6 +576,20 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 				),
 			),
 			'not JSON' => array( '<html>Maintenance</html>' ),
+			'string entry' => array( array( 'keys' => array( 'x' ) ) ),
+			'number entry' => array( array( 'keys' => array( 5 ) ) ),
+			'RSA modulus as an array' => array(
+				array(
+					'keys' => array(
+						array(
+							'kty' => 'RSA',
+							'kid' => 'odd',
+							'n' => array( 'a' ),
+							'e' => 'AQAB',
+						),
+					),
+				),
+			),
 		);
 	}
 
@@ -700,7 +714,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$result = $this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
 
 		$this->assertSame( 'jwks-fetch-failed', $result->get_error_code() );
-		$this->assertEqualsWithDelta( time() + OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY, $this->get_stored_jwks_state()['retry_at'], 5 );
+		$this->assertEqualsWithDelta( time() + OpenID_Connect_Generic_JWT_Validator::NO_KEYS_RETRY_DELAY, $this->get_stored_jwks_state()['retry_at'], 5 );
 	}
 
 	/**
@@ -724,6 +738,117 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$retry_at = wp_date( 'Y-m-d H:i', $this->get_stored_jwks_state()['retry_at'] );
 		$this->assertSame( "JWKS unavailable, next retry at {$retry_at}.", end( $logged ) );
 		$this->assertSame( 1, $this->jwks_requests );
+	}
+
+	/**
+	 * A failure doesn't overwrite keys another request stored while this one waited.
+	 */
+	public function test_jwks_failure_keeps_keys_first_stored_meanwhile() {
+		$jwks_uri = 'https://example.com/jwks';
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$jwks = $this->create_jwks();
+		add_filter(
+			'pre_http_request',
+			function ( $preempt, $args, $url ) use ( $jwks_uri, $option_name, $jwks ) {
+				global $wpdb;
+				if ( $url !== $jwks_uri ) {
+					return $preempt;
+				}
+				// Another request stores the first keys while this fetch fails. Write the row
+				// directly, as another process would, so this request's caches still say "missing".
+				$wpdb->insert(
+					$wpdb->options,
+					array(
+						'option_name'  => $option_name,
+						'option_value' => maybe_serialize(
+							array(
+								'jwks'     => $jwks,
+								'fetched'  => time(),
+								'expires'  => time() + 3600,
+								'failures' => 0,
+								'retry_at' => 0,
+							)
+						),
+						'autoload'     => 'off',
+					)
+				);
+				return $this->jwks_response( 'Timeout', 504 );
+			},
+			10,
+			3
+		);
+
+		$result = $this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertIsArray( $result, 'The keys stored by the other request should verify the token' );
+		wp_cache_delete( $option_name, 'options' );
+		$state = get_option( $option_name );
+		$this->assertSame( 0, $state['failures'] );
+		$this->assertNotEmpty( $state['jwks'] );
+	}
+
+	/**
+	 * Saving the settings lets the next login fetch at once, and keeps the stored keys.
+	 */
+	public function test_saving_settings_resets_retry_wait() {
+		$jwks_uri = 'https://example.com/jwks';
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$this->seed_expired_jwks( $jwks_uri );
+		$state = get_option( $option_name );
+		$state['failures'] = 3;
+		$state['retry_at'] = time() + 1200;
+		update_option( $option_name, $state, false );
+
+		$plugin = new OpenID_Connect_Generic( new OpenID_Connect_Generic_Option_Settings( array() ), $this->logger );
+		$this->assertSame( array( 'saved' => 1 ), $plugin->reset_jwks_retry_wait( array( 'saved' => 1 ) ) );
+
+		$state = get_option( $option_name );
+		$this->assertSame( 0, $state['failures'] );
+		$this->assertSame( 0, $state['retry_at'] );
+		$this->assertSame( 'test-key-id', $state['jwks']['keys'][0]['kid'] );
+	}
+
+	/**
+	 * Tokens that try to use the RSA public key as an HMAC secret, or no signature, are rejected.
+	 *
+	 * @dataProvider algorithm_confusion_provider
+	 *
+	 * @param string      $attack Which forged token to build.
+	 * @param string|null $kid    The token's kid.
+	 */
+	public function test_jwt_validation_rejects_algorithm_confusion( $attack, $kid ) {
+		$payload = $this->create_valid_payload();
+		if ( 'hs256' === $attack ) {
+			$public_pem = openssl_pkey_get_details( $this->public_key )['key'];
+			$id_token = JWT::encode( $payload, $public_pem, 'HS256', $kid );
+		} else {
+			$header = array( 'alg' => 'none' );
+			if ( null !== $kid ) {
+				$header['kid'] = $kid;
+			}
+			$id_token = JWT::urlsafeB64Encode( wp_json_encode( $header ) ) . '.' . JWT::urlsafeB64Encode( wp_json_encode( $payload ) ) . '.';
+		}
+
+		// Without "alg" in the JWKS, the token header's algorithm is the one that reaches the key.
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( false ) );
+		$result = $validator->validate_id_token( $id_token );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+	}
+
+	/**
+	 * Forged tokens for the algorithm confusion test.
+	 *
+	 * @return array
+	 */
+	public function algorithm_confusion_provider() {
+		return array(
+			'HS256 with kid' => array( 'hs256', 'test-key-id' ),
+			'HS256 without kid' => array( 'hs256', null ),
+			'none with kid' => array( 'none', 'test-key-id' ),
+			'none without kid' => array( 'none', null ),
+		);
 	}
 
 	/**
@@ -819,16 +944,38 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$this->assertSame( 'jwks-fetch-failed', $second->get_error_code() );
 
 		$state = get_option( 'openid_connect_generic_jwks_' . md5( $jwks_uri ) );
-		$this->assertEqualsWithDelta( time() + OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY, $state['retry_at'], 5 );
+		$this->assertEqualsWithDelta( time() + OpenID_Connect_Generic_JWT_Validator::NO_KEYS_RETRY_DELAY, $state['retry_at'], 5 );
 	}
 
 	/**
-	 * The retry delay doubles with each failure, up to the maximum.
+	 * Store expired keys, as left by an earlier successful fetch.
+	 *
+	 * @param string $jwks_uri The JWKS URI.
+	 *
+	 * @return void
+	 */
+	private function seed_expired_jwks( $jwks_uri = 'https://example.com/jwks' ) {
+		update_option(
+			'openid_connect_generic_jwks_' . md5( $jwks_uri ),
+			array(
+				'jwks'     => $this->create_jwks(),
+				'fetched'  => time() - 7200,
+				'expires'  => time() - 3600,
+				'failures' => 0,
+				'retry_at' => 0,
+			),
+			false
+		);
+	}
+
+	/**
+	 * The retry delay doubles with each failure, up to the maximum, while keys are stored.
 	 */
 	public function test_jwks_retry_delay_doubles() {
 		$jwks_uri = 'https://example.com/jwks';
 		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
 		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Server error', 500 ) ) );
+		$this->seed_expired_jwks( $jwks_uri );
 		$validator = $this->create_validator( $jwks_uri );
 
 		foreach ( array( 300, 600, 1200, 2400, 3600, 3600 ) as $expected_delay ) {
@@ -850,14 +997,18 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	 * @dataProvider retry_after_provider
 	 *
 	 * @param string|array $retry_after    The Retry-After header, or "HTTP date" for a date $expected_delay from now.
-	 * @param int    $expected_delay The expected delay in seconds.
+	 * @param bool         $keys_stored    Whether keys from an earlier fetch are stored.
+	 * @param int          $expected_delay The expected delay in seconds.
 	 */
-	public function test_jwks_retry_after_sets_delay( $retry_after, $expected_delay ) {
+	public function test_jwks_retry_after_sets_delay( $retry_after, $keys_stored, $expected_delay ) {
 		$jwks_uri = 'https://example.com/jwks';
 		if ( 'HTTP date' === $retry_after ) {
 			$retry_after = gmdate( 'D, d M Y H:i:s \G\M\T', time() + $expected_delay );
 		}
 		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Slow down', 429, array( 'Retry-After' => $retry_after ) ) ) );
+		if ( $keys_stored ) {
+			$this->seed_expired_jwks( $jwks_uri );
+		}
 
 		$this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
 
@@ -872,12 +1023,15 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	 */
 	public function retry_after_provider() {
 		return array(
-			'seconds longer than the step' => array( '1800', 1800 ),
-			'seconds shorter than the step' => array( '120', OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY ),
-			'HTTP date' => array( 'HTTP date', 1800 ),
-			'capped at a day' => array( '999999', DAY_IN_SECONDS ),
-			'relative text ignored' => array( 'tomorrow', OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY ),
-			'duplicate headers' => array( array( '7200', '7200' ), 7200 ),
+			'keys: seconds longer than the step' => array( '1800', true, 1800 ),
+			'keys: seconds shorter than the step' => array( '120', true, OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY ),
+			'keys: HTTP date' => array( 'HTTP date', true, 1800 ),
+			'keys: capped at a day' => array( '999999', true, DAY_IN_SECONDS ),
+			'keys: relative text ignored' => array( 'tomorrow', true, OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY ),
+			'keys: duplicate headers' => array( array( '7200', '7200' ), true, 7200 ),
+			'no keys: seconds longer than the wait' => array( '120', false, 120 ),
+			'no keys: capped at an hour' => array( '999999', false, HOUR_IN_SECONDS ),
+			'no keys: relative text ignored' => array( 'tomorrow', false, OpenID_Connect_Generic_JWT_Validator::NO_KEYS_RETRY_DELAY ),
 		);
 	}
 

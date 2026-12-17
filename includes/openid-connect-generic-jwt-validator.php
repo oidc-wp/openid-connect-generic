@@ -45,6 +45,15 @@ class OpenID_Connect_Generic_JWT_Validator {
 	const RETRY_MAX_DELAY = 3600;
 
 	/**
+	 * Seconds to wait before fetching the JWKS again after a failure, while no keys are stored.
+	 *
+	 * Logins fail until a fetch succeeds, so retry soon.
+	 *
+	 * @var int
+	 */
+	const NO_KEYS_RETRY_DELAY = 60;
+
+	/**
 	 * Longest wait, in seconds, that an IDP's Retry-After header can ask for.
 	 *
 	 * @var int
@@ -203,10 +212,17 @@ class OpenID_Connect_Generic_JWT_Validator {
 			}
 
 			++$latest['failures'];
-			$delay = min( self::RETRY_MIN_DELAY * ( 2 ** min( $latest['failures'] - 1, 10 ) ), self::RETRY_MAX_DELAY );
+			$keys_stored = ! empty( $latest['jwks'] );
+			if ( $keys_stored ) {
+				$delay = min( self::RETRY_MIN_DELAY * ( 2 ** min( $latest['failures'] - 1, 10 ) ), self::RETRY_MAX_DELAY );
+				$retry_after_max = self::RETRY_AFTER_MAX;
+			} else {
+				$delay = self::NO_KEYS_RETRY_DELAY;
+				$retry_after_max = self::RETRY_MAX_DELAY;
+			}
 			$error_data = $result->get_error_data();
 			if ( is_array( $error_data ) && ! empty( $error_data['retry_after'] ) ) {
-				$delay = max( $delay, min( (int) $error_data['retry_after'], self::RETRY_AFTER_MAX ) );
+				$delay = max( $delay, min( (int) $error_data['retry_after'], $retry_after_max ) );
 			}
 			$latest['retry_at'] = $now + $delay;
 			$this->save_jwks_state( $latest );
@@ -303,7 +319,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 
 		try {
 			$this->parse_key_set( $jwks, $skipped );
-		} catch ( Exception $e ) {
+		} catch ( Throwable $e ) {
 			return false;
 		}
 
@@ -395,6 +411,12 @@ class OpenID_Connect_Generic_JWT_Validator {
 		$option_name = $this->get_jwks_option_name();
 		if ( $reload ) {
 			wp_cache_delete( $option_name, 'options' );
+			// An option missing earlier in this request is also remembered in "notoptions".
+			$notoptions = wp_cache_get( 'notoptions', 'options' );
+			if ( is_array( $notoptions ) && isset( $notoptions[ $option_name ] ) ) {
+				unset( $notoptions[ $option_name ] );
+				wp_cache_set( 'notoptions', $notoptions, 'options' );
+			}
 		}
 
 		$state = get_option( $option_name, false );
@@ -443,6 +465,29 @@ class OpenID_Connect_Generic_JWT_Validator {
 		$this->save_jwks_state( $state );
 
 		return $state;
+	}
+
+	/**
+	 * Let the next login fetch the JWKS at once, for every JWKS URI, keeping any stored keys.
+	 *
+	 * Called when the plugin settings are saved, as an admin does after fixing a failing fetch.
+	 *
+	 * @return void
+	 */
+	public static function reset_retry_waits() {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Option names vary by JWKS URI.
+		$option_names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( 'openid_connect_generic_jwks_' ) . '%' ) );
+
+		foreach ( $option_names as $option_name ) {
+			$state = get_option( $option_name );
+			if ( is_array( $state ) && ( ! empty( $state['failures'] ) || ! empty( $state['retry_at'] ) ) ) {
+				$state['failures'] = 0;
+				$state['retry_at'] = 0;
+				update_option( $option_name, $state, false );
+			}
+		}
 	}
 
 	/**
@@ -650,7 +695,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 		// Add algorithm to keys that are missing it.
 		if ( isset( $jwks['keys'] ) && is_array( $jwks['keys'] ) ) {
 			foreach ( $jwks['keys'] as &$key ) {
-				if ( ! isset( $key['alg'] ) ) {
+				if ( is_array( $key ) && ! isset( $key['alg'] ) ) {
 					$key['alg'] = $jwt_alg;
 				}
 			}
@@ -696,7 +741,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 
 			try {
 				$key = JWK::parseKey( $jwk );
-			} catch ( Exception $e ) {
+			} catch ( Throwable $e ) {
 				$skipped[ $kid ] = $e->getMessage();
 				continue;
 			}
@@ -821,7 +866,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 			} finally {
 				JWT::$leeway = $previous_leeway;
 			}
-		} catch ( Exception $e ) {
+		} catch ( Throwable $e ) {
 			$error = new WP_Error(
 				'jwt-verification-failed',
 				sprintf(
