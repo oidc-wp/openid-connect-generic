@@ -846,13 +846,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			return;
 		}
 
-		/*
-			If the new token does not provide a new token, there are two case:
-			- The previous refresh token had no expiration date: Keep it
-			- The previous refresh token had an expiration date: Dunno
-			=> Do not override a working token. See #404
-		*/
-		if ( ! isset( $token_response['refresh_token'] ) ) {
+		// A refresh response may leave out the refresh token, in which case the
+		// current one stays valid (RFC 6749 section 6). Keep it.
+		if ( empty( $token_response['refresh_token'] ) ) {
 			return;
 		}
 
