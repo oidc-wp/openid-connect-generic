@@ -61,7 +61,7 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 ### 3.12.1 ###
 
-Fixes logins when the JWKS endpoint fails or publishes keys the plugin can't use. If your identity provider runs on a non-standard port and your Issuer setting leaves the port out, add it.
+Fixes logins when the JWKS endpoint fails or publishes keys the plugin can't use. Tokens signed with RSA keys shorter than 2048 bits are now rejected. If your identity provider runs on a non-standard port and your Issuer setting leaves the port out, add it.
 
 ### 3.12.0 ###
 
@@ -91,13 +91,13 @@ SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including 
 
 ### 3.12.1 ###
 
-* Fix: Logins keep working when the identity provider's JWKS endpoint fails, using the last keys fetched successfully. The plugin honors the endpoint's `Cache-Control: max-age` (between 5 minutes and a day), fetches the keys again when a token is signed with a key it hasn't cached, waits before retrying after a failure, and logs the details of failed fetches. The keys are now stored in an `openid_connect_generic_jwks_*` option instead of a transient (#738).
+* Fix: Logins keep working when the identity provider's JWKS endpoint fails, using the last keys fetched successfully. The plugin honors the endpoint's `Cache-Control: max-age` (between 5 minutes and a day), fetches the keys again when a token is signed with a key it hasn't cached, waits before retrying after a failure, and logs the details of failed fetches. While no keys are stored, it retries after a minute, and saving the plugin settings retries at once. The keys are now stored in an `openid_connect_generic_jwks_*` option instead of a transient (#738).
 * Fix: Logins failed with "Unrecognised or unsupported EC curve" when the identity provider's JWKS included keys the plugin can't use, such as EC P-521 or encryption keys. Those keys are now skipped (#662).
 * Fix: Logins failed when the ID token had no `kid` header, even when the JWKS held a single key (#656).
-* Fix: RSA keys from some identity providers failed to parse on newer OpenSSL versions. php-jwt is updated to 7.3.1 (#743).
+* Fix: RSA keys from some identity providers failed to parse on newer OpenSSL versions. php-jwt is updated to 7.3.1 (#743), which also rejects tokens signed with RSA keys shorter than 2048 bits.
 * Fix: When a token refresh response had no new refresh token, the stored one was discarded, so users were logged out at the next refresh. This affected identity providers such as Google, Salesforce and AWS Cognito (#404).
 * Fix: The token request now includes a non-default port in the Host header, like the userinfo request. Identity providers on a non-standard port, such as Authentik, issued ID tokens with the wrong issuer (#538).
-* Fix: A list claim, such as Azure AD B2C's `emails`, used in Email Formatting or Display Name Formatting now gives its first value instead of the text "Array" (#161).
+* Fix: A list claim, such as Azure AD B2C's `emails`, used in Email Formatting or Display Name Formatting now gives its first value instead of the text "Array". An empty list, or one whose first value isn't text, counts as a missing claim (#161).
 
 ### 3.12.0 ###
 

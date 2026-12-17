@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: OpenID Connect Generic 3.12.1\n"
 "Report-Msgid-Bugs-To: "
 "https://github.com/oidc-wp/openid-connect-generic/issues\n"
-"POT-Creation-Date: 2026-12-17 22:16:40+00:00\n"
+"POT-Creation-Date: 2026-12-17 22:54:13+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -132,7 +132,7 @@ msgid "No subject identity."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:977
-#: includes/openid-connect-generic-jwt-validator.php:516
+#: includes/openid-connect-generic-jwt-validator.php:561
 msgid "Token missing expiration claim."
 msgstr ""
 
@@ -141,27 +141,27 @@ msgid "Token has expired."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:985
-#: includes/openid-connect-generic-jwt-validator.php:524
+#: includes/openid-connect-generic-jwt-validator.php:569
 msgid "Token missing issued at claim."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:990
-#: includes/openid-connect-generic-jwt-validator.php:532
+#: includes/openid-connect-generic-jwt-validator.php:577
 msgid "Token missing audience claim."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1003
-#: includes/openid-connect-generic-jwt-validator.php:549
+#: includes/openid-connect-generic-jwt-validator.php:594
 msgid "Token audience does not match client."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1013
-#: includes/openid-connect-generic-jwt-validator.php:558
+#: includes/openid-connect-generic-jwt-validator.php:603
 msgid "Token missing issuer claim."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1029
-#: includes/openid-connect-generic-jwt-validator.php:574
+#: includes/openid-connect-generic-jwt-validator.php:619
 msgid "Token issuer does not match expected issuer."
 msgstr ""
 
@@ -189,29 +189,29 @@ msgstr ""
 msgid "Unauthorized access."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:192
-#: includes/openid-connect-generic-jwt-validator.php:252
+#: includes/openid-connect-generic-jwt-validator.php:201
+#: includes/openid-connect-generic-jwt-validator.php:268
 msgid "Failed to fetch JWKS from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:263
+#: includes/openid-connect-generic-jwt-validator.php:279
 #. translators: %d is the HTTP response code
 msgid "JWKS endpoint returned HTTP %d"
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:277
+#: includes/openid-connect-generic-jwt-validator.php:293
 msgid "Invalid JWKS format received from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:508
+#: includes/openid-connect-generic-jwt-validator.php:553
 msgid "Token missing subject claim."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:773
+#: includes/openid-connect-generic-jwt-validator.php:818
 msgid "JWKS URI not configured. JWT signature verification requires JWKS endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:829
+#: includes/openid-connect-generic-jwt-validator.php:874
 #. translators: %s is the error message
 msgid "JWT verification failed: %s"
 msgstr ""
@@ -750,22 +750,22 @@ msgstr ""
 msgid "Load Configuration"
 msgstr ""
 
-#: openid-connect-generic.php:290
+#: openid-connect-generic.php:304
 msgid "Private site"
 msgstr ""
 
-#: openid-connect-generic.php:310
+#: openid-connect-generic.php:324
 #. translators: %s: the composer install command
 msgid ""
 "OpenID Connect Generic is not running because its dependencies are missing. "
 "Install the plugin from WordPress.org, or run %s in the plugin folder."
 msgstr ""
 
-#: openid-connect-generic.php:344
+#: openid-connect-generic.php:358
 msgid "OpenID Connect Generic - Security Configuration Required"
 msgstr ""
 
-#: openid-connect-generic.php:351
+#: openid-connect-generic.php:365
 #. translators: %s is a link to the settings page
 msgid ""
 "Your OpenID Connect authentication is using an insecure fallback method. "
@@ -773,21 +773,21 @@ msgid ""
 "href=\"%s\">plugin settings</a> as soon as possible."
 msgstr ""
 
-#: openid-connect-generic.php:358
+#: openid-connect-generic.php:372
 msgid ""
 "The current insecure fallback will be removed in version 3.12.0. After that "
 "update, authentication will fail until the JWKS endpoint is configured."
 msgstr ""
 
-#: openid-connect-generic.php:361
+#: openid-connect-generic.php:375
 msgid "Common JWKS endpoints:"
 msgstr ""
 
-#: openid-connect-generic.php:393
+#: openid-connect-generic.php:407
 msgid "OpenID Connect Generic - Please review a new security setting"
 msgstr ""
 
-#: openid-connect-generic.php:400
+#: openid-connect-generic.php:414
 #. translators: %s is a link to the settings page
 msgid ""
 "This update added the <strong>Link Users Without Verified Email</strong> "
@@ -797,15 +797,15 @@ msgid ""
 "in the <a href=\"%s\">plugin settings</a>."
 msgstr ""
 
-#: openid-connect-generic.php:407
+#: openid-connect-generic.php:421
 msgid "I have reviewed this setting"
 msgstr ""
 
-#: openid-connect-generic.php:457
+#: openid-connect-generic.php:471
 msgid "OpenID Connect Generic - Your redirect URI has changed"
 msgstr ""
 
-#: openid-connect-generic.php:460
+#: openid-connect-generic.php:474
 msgid ""
 "With Alternate Redirect URI enabled and WordPress installed in a "
 "subdirectory, the redirect URI is now based on your site address instead of "
@@ -814,22 +814,22 @@ msgid ""
 "the old one allowed as well."
 msgstr ""
 
-#: openid-connect-generic.php:463
+#: openid-connect-generic.php:477
 msgid "Old:"
 msgstr ""
 
-#: openid-connect-generic.php:464
+#: openid-connect-generic.php:478
 msgid "New:"
 msgstr ""
 
-#: openid-connect-generic.php:471
+#: openid-connect-generic.php:485
 #. translators: %s is the filter name
 msgid ""
 "If your server already routes the old URI to the plugin, you can keep "
 "sending it with the %s filter."
 msgstr ""
 
-#: openid-connect-generic.php:478
+#: openid-connect-generic.php:492
 msgid "I have updated my identity provider"
 msgstr ""
 
