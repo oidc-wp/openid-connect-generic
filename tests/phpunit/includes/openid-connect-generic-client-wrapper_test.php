@@ -134,6 +134,122 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A token response without a refresh token keeps the stored one, and a new one replaces it.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 * @dataProvider refresh_token_response_provider
+	 *
+	 * @param array  $token_response The token response from the refresh request.
+	 * @param string $expected       The refresh token expected in the session afterwards.
+	 */
+	public function test_save_refresh_token_after_refresh( $token_response, $expected ) {
+		$token = $this->manager->create( time() + DAY_IN_SECONDS );
+		$this->client_wrapper->save_refresh_token(
+			$this->manager,
+			$token,
+			array(
+				'access_token'  => 'first-access-token',
+				'refresh_token' => 'first-refresh-token',
+			)
+		);
+
+		$this->client_wrapper->save_refresh_token( $this->manager, $token, $token_response );
+		$session = $this->manager->get( $token );
+
+		$this->assertSame( $expected, $session[ $this->client_wrapper::COOKIE_TOKEN_REFRESH_KEY ]['refresh_token'] );
+
+		$this->manager->destroy( $token );
+	}
+
+	/**
+	 * Data provider for refresh token responses.
+	 *
+	 * @return array Token responses and the refresh token expected in the session.
+	 */
+	public function refresh_token_response_provider() {
+		return array(
+			'no_refresh_token'    => array( array( 'access_token' => 'second-access-token' ), 'first-refresh-token' ),
+			'empty_refresh_token' => array(
+				array(
+					'access_token'  => 'second-access-token',
+					'refresh_token' => '',
+				),
+				'first-refresh-token',
+			),
+			'new_refresh_token'   => array(
+				array(
+					'access_token'  => 'second-access-token',
+					'refresh_token' => 'second-refresh-token',
+				),
+				'second-refresh-token',
+			),
+		);
+	}
+
+	/**
+	 * A refresh whose response has no refresh token keeps the stored one for the next refresh.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 */
+	public function test_ensure_tokens_still_fresh_keeps_refresh_token_when_none_returned() {
+		$user = $this->factory()->user->create_and_get();
+		wp_set_current_user( $user->ID );
+
+		$manager = WP_Session_Tokens::get_instance( $user->ID );
+		$session_token = $manager->create( time() + DAY_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user->ID, time() + DAY_IN_SECONDS, 'logged_in', $session_token );
+
+		$session = $manager->get( $session_token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ] = array(
+			'refresh_token' => 'long_lived_refresh_token',
+		);
+		$manager->update( $session_token, $session );
+
+		update_user_option(
+			$user->ID,
+			'openid-connect-generic-last-token-response',
+			array(
+				'access_token' => 'expired_token',
+				'expires_in'   => 3600,
+				'time'         => time() - 7200,
+			)
+		);
+
+		// The IDP returns a new access token without a new refresh token.
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->expects( $this->once() )
+			->method( 'request_new_tokens' )
+			->with( 'long_lived_refresh_token' )
+			->willReturn( array( 'body' => '' ) );
+		$client->method( 'get_token_response' )
+			->willReturn(
+				array(
+					'access_token' => 'new_token',
+					'expires_in'   => 3600,
+				)
+			);
+
+		$settings = new OpenID_Connect_Generic_Option_Settings( array( 'token_refresh_enable' => 1 ) );
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger );
+
+		$client_wrapper->ensure_tokens_still_fresh();
+
+		$session = $manager->get( $session_token );
+		$this->assertSame(
+			'long_lived_refresh_token',
+			$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ]['refresh_token'],
+			'The stored refresh token should be kept for the next refresh'
+		);
+
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( 0 );
+		$manager->destroy_all();
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh is hooked to init when token refresh is enabled.
 	 *
 	 * This test would have caught the bug where the method existed but was never hooked.

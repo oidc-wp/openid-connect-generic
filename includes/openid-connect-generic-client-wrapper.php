@@ -849,6 +849,12 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			return;
 		}
 
+		// A refresh response may leave out the refresh token, in which case the
+		// current one stays valid (RFC 6749 section 6). Keep it.
+		if ( empty( $token_response['refresh_token'] ) ) {
+			return;
+		}
+
 		$session = $manager->get( $token );
 
 		$session[ self::COOKIE_TOKEN_REFRESH_KEY ] = array(
