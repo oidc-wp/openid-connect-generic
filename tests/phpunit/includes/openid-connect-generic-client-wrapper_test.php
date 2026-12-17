@@ -686,6 +686,62 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Claim values used in Email Formatting and Display Name Formatting.
+	 *
+	 * @return array<string, array{0: mixed, 1: string|null}>
+	 */
+	public function formatted_claim_value_provider(): array {
+		return array(
+			'string' => array( 'b2c@example.com', 'b2c@example.com' ),
+			'list' => array( array( 'b2c@example.com', 'other@example.com' ), 'b2c@example.com' ),
+			'empty list' => array( array(), null ),
+			'list of lists' => array( array( array( 'b2c@example.com' ) ), null ),
+			'object' => array( array( 'primary' => 'b2c@example.com' ), null ),
+		);
+	}
+
+	/**
+	 * A list claim, such as Azure AD B2C's "emails", formats as its first value; other arrays count as missing.
+	 *
+	 * @dataProvider formatted_claim_value_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param mixed       $claim_value The value of the claim used in both formats.
+	 * @param string|null $expected    The expected email and display name, or null for an incomplete claim.
+	 */
+	public function test_create_new_user_formats_list_claim_as_first_value( $claim_value, ?string $expected ) {
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'create_if_does_not_exist' => true,
+				'identity_key'             => 'preferred_username',
+				'nickname_key'             => 'preferred_username',
+				'email_format'             => '{emails}',
+				'displayname_format'       => '{emails}',
+			)
+		);
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			$settings,
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+		$user_claim = array(
+			'emails'             => $claim_value,
+			'preferred_username' => 'b2c-user',
+		);
+
+		$result = $client_wrapper->create_new_user( 'b2c-subject', $user_claim );
+
+		if ( null === $expected ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 'incomplete-user-claim', $result->get_error_code() );
+		} else {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $expected, $result->user_email );
+			$this->assertSame( $expected, $result->display_name );
+		}
+	}
+
+	/**
 	 * Test that update_existing_user stores subject identity as global user option.
 	 *
 	 * @group ClientWrapperTests

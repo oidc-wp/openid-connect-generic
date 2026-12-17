@@ -1114,7 +1114,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			foreach ( $matches[0] as $match ) {
 				$key = substr( $match[0], 1, -1 );
 				$string .= substr( $format, $i, $match[1] - $i );
-				if ( ! $this->get_claim( $key, $user_claim, $info ) ) {
+				$found = $this->get_claim( $key, $user_claim, $info );
+				// A multivalued claim, such as Azure AD B2C's "emails", gives its first value.
+				if ( $found && is_array( $info ) ) {
+					$info = array_is_list( $info ) ? reset( $info ) : null;
+					$found = is_string( $info );
+				}
+				if ( ! $found ) {
 					if ( $error_on_missing_key ) {
 						return new WP_Error(
 							'incomplete-user-claim',
