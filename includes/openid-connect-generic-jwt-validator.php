@@ -701,9 +701,13 @@ class OpenID_Connect_Generic_JWT_Validator {
 				continue;
 			}
 
-			if ( null !== $key ) {
-				$keys[ $kid ] = $key;
+			// The JWT library returns no key for key types and curves it doesn't support.
+			if ( null === $key ) {
+				$skipped[ $kid ] = 'unsupported key type or curve';
+				continue;
 			}
+
+			$keys[ $kid ] = $key;
 		}
 
 		if ( empty( $keys ) ) {
