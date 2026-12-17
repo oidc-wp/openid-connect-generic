@@ -134,6 +134,122 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A token response without a refresh token keeps the stored one, and a new one replaces it.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 * @dataProvider refresh_token_response_provider
+	 *
+	 * @param array  $token_response The token response from the refresh request.
+	 * @param string $expected       The refresh token expected in the session afterwards.
+	 */
+	public function test_save_refresh_token_after_refresh( $token_response, $expected ) {
+		$token = $this->manager->create( time() + DAY_IN_SECONDS );
+		$this->client_wrapper->save_refresh_token(
+			$this->manager,
+			$token,
+			array(
+				'access_token'  => 'first-access-token',
+				'refresh_token' => 'first-refresh-token',
+			)
+		);
+
+		$this->client_wrapper->save_refresh_token( $this->manager, $token, $token_response );
+		$session = $this->manager->get( $token );
+
+		$this->assertSame( $expected, $session[ $this->client_wrapper::COOKIE_TOKEN_REFRESH_KEY ]['refresh_token'] );
+
+		$this->manager->destroy( $token );
+	}
+
+	/**
+	 * Data provider for refresh token responses.
+	 *
+	 * @return array Token responses and the refresh token expected in the session.
+	 */
+	public function refresh_token_response_provider() {
+		return array(
+			'no_refresh_token'    => array( array( 'access_token' => 'second-access-token' ), 'first-refresh-token' ),
+			'empty_refresh_token' => array(
+				array(
+					'access_token'  => 'second-access-token',
+					'refresh_token' => '',
+				),
+				'first-refresh-token',
+			),
+			'new_refresh_token'   => array(
+				array(
+					'access_token'  => 'second-access-token',
+					'refresh_token' => 'second-refresh-token',
+				),
+				'second-refresh-token',
+			),
+		);
+	}
+
+	/**
+	 * A refresh whose response has no refresh token keeps the stored one for the next refresh.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 */
+	public function test_ensure_tokens_still_fresh_keeps_refresh_token_when_none_returned() {
+		$user = $this->factory()->user->create_and_get();
+		wp_set_current_user( $user->ID );
+
+		$manager = WP_Session_Tokens::get_instance( $user->ID );
+		$session_token = $manager->create( time() + DAY_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user->ID, time() + DAY_IN_SECONDS, 'logged_in', $session_token );
+
+		$session = $manager->get( $session_token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ] = array(
+			'refresh_token' => 'long_lived_refresh_token',
+		);
+		$manager->update( $session_token, $session );
+
+		update_user_option(
+			$user->ID,
+			'openid-connect-generic-last-token-response',
+			array(
+				'access_token' => 'expired_token',
+				'expires_in'   => 3600,
+				'time'         => time() - 7200,
+			)
+		);
+
+		// The IDP returns a new access token without a new refresh token.
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->expects( $this->once() )
+			->method( 'request_new_tokens' )
+			->with( 'long_lived_refresh_token' )
+			->willReturn( array( 'body' => '' ) );
+		$client->method( 'get_token_response' )
+			->willReturn(
+				array(
+					'access_token' => 'new_token',
+					'expires_in'   => 3600,
+				)
+			);
+
+		$settings = new OpenID_Connect_Generic_Option_Settings( array( 'token_refresh_enable' => 1 ) );
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger );
+
+		$client_wrapper->ensure_tokens_still_fresh();
+
+		$session = $manager->get( $session_token );
+		$this->assertSame(
+			'long_lived_refresh_token',
+			$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ]['refresh_token'],
+			'The stored refresh token should be kept for the next refresh'
+		);
+
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( 0 );
+		$manager->destroy_all();
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh is hooked to init when token refresh is enabled.
 	 *
 	 * This test would have caught the bug where the method existed but was never hooked.
@@ -429,6 +545,60 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that the first request after login does not refresh the new tokens.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 */
+	public function test_ensure_tokens_still_fresh_skips_right_after_login() {
+		$user = $this->factory()->user->create_and_get();
+
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->expects( $this->never() )->method( 'request_new_tokens' );
+
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'token_refresh_enable' => 1,
+			)
+		);
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger );
+
+		// Make the session cookie set by login_user() visible to the next "request".
+		$capture_cookie = function ( $cookie ) {
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $cookie;
+		};
+		add_action( 'set_logged_in_cookie', $capture_cookie );
+
+		// A token response as the IDP returns it: no 'time' key.
+		$client_wrapper->login_user(
+			$user,
+			array(
+				'access_token'  => 'fresh_access_token',
+				'expires_in'    => 300,
+				'refresh_token' => 'fresh_refresh_token',
+				'id_token'      => 'fresh_id_token',
+			),
+			array( 'sub' => 'test_subject' ),
+			array( 'sub' => 'test_subject' ),
+			'test_subject'
+		);
+
+		$stored_token = get_user_option( 'openid-connect-generic-last-token-response', $user->ID );
+		$this->assertArrayHasKey( 'time', $stored_token, 'login_user() should record when the tokens were received' );
+		$this->assertEqualsWithDelta( time(), $stored_token['time'], 5 );
+
+		wp_set_current_user( $user->ID );
+		$client_wrapper->ensure_tokens_still_fresh();
+
+		// Cleanup.
+		remove_action( 'set_logged_in_cookie', $capture_cookie );
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( 0 );
+		WP_Session_Tokens::get_instance( $user->ID )->destroy_all();
+	}
+
+	/**
 	 * Test that login_user stores tokens and claims using user_option.
 	 *
 	 * @group ClientWrapperTests
@@ -513,6 +683,62 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 
 		// In a multisite environment, the global parameter would make this accessible across sites.
 		// We're testing that the function is called correctly.
+	}
+
+	/**
+	 * Claim values used in Email Formatting and Display Name Formatting.
+	 *
+	 * @return array<string, array{0: mixed, 1: string|null}>
+	 */
+	public function formatted_claim_value_provider(): array {
+		return array(
+			'string' => array( 'b2c@example.com', 'b2c@example.com' ),
+			'list' => array( array( 'b2c@example.com', 'other@example.com' ), 'b2c@example.com' ),
+			'empty list' => array( array(), null ),
+			'list of lists' => array( array( array( 'b2c@example.com' ) ), null ),
+			'object' => array( array( 'primary' => 'b2c@example.com' ), null ),
+		);
+	}
+
+	/**
+	 * A list claim, such as Azure AD B2C's "emails", formats as its first value; other arrays count as missing.
+	 *
+	 * @dataProvider formatted_claim_value_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param mixed       $claim_value The value of the claim used in both formats.
+	 * @param string|null $expected    The expected email and display name, or null for an incomplete claim.
+	 */
+	public function test_create_new_user_formats_list_claim_as_first_value( $claim_value, ?string $expected ) {
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'create_if_does_not_exist' => true,
+				'identity_key'             => 'preferred_username',
+				'nickname_key'             => 'preferred_username',
+				'email_format'             => '{emails}',
+				'displayname_format'       => '{emails}',
+			)
+		);
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			$settings,
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+		$user_claim = array(
+			'emails'             => $claim_value,
+			'preferred_username' => 'b2c-user',
+		);
+
+		$result = $client_wrapper->create_new_user( 'b2c-subject', $user_claim );
+
+		if ( null === $expected ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 'incomplete-user-claim', $result->get_error_code() );
+		} else {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $expected, $result->user_email );
+			$this->assertSame( $expected, $result->display_name );
+		}
 	}
 
 	/**
@@ -763,12 +989,13 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	/**
 	 * Build a client wrapper with existing-user linking enabled.
 	 *
-	 * @param bool $link_unverified_users  Whether linking without a verified email is allowed.
-	 * @param bool $identify_with_username Whether users are matched by user name.
+	 * @param bool   $link_unverified_users  Whether linking without a verified email is allowed.
+	 * @param bool   $identify_with_username Whether users are matched by user name.
+	 * @param string $email_format           The Email Formatting setting.
 	 *
 	 * @return OpenID_Connect_Generic_Client_Wrapper
 	 */
-	private function create_linking_client_wrapper( bool $link_unverified_users, bool $identify_with_username = false ): OpenID_Connect_Generic_Client_Wrapper {
+	private function create_linking_client_wrapper( bool $link_unverified_users, bool $identify_with_username = false, string $email_format = '{email}' ): OpenID_Connect_Generic_Client_Wrapper {
 		$settings = new OpenID_Connect_Generic_Option_Settings(
 			array(
 				'link_existing_users'      => 1,
@@ -777,7 +1004,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 				'create_if_does_not_exist' => 0,
 				'identity_key'             => 'preferred_username',
 				'nickname_key'             => 'preferred_username',
-				'email_format'             => '{email}',
+				'email_format'             => $email_format,
 				'displayname_format'       => '',
 			)
 		);
@@ -834,6 +1061,53 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			$this->assertInstanceOf( WP_User::class, $result );
 			$this->assertSame( $user_id, $result->ID );
 			$this->assertSame( 'new-subject', get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( $expected_error, $result->get_error_code() );
+			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		}
+	}
+
+	/**
+	 * Email formats, email claims and settings for linking with email_verified true.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: bool, 3: string|null}>
+	 */
+	public function link_by_formatted_email_provider(): array {
+		return array(
+			'format gives the email claim'               => array( '{upn}', 'linked@example.com', false, null ),
+			'format gives the email claim in other case' => array( '{upn}', 'Linked@Example.com', false, null ),
+			'format gives another address'               => array( '{upn}', 'other@example.com', false, 'link-requires-verified-email' ),
+			'format gives another address, with opt-in'  => array( '{upn}', 'other@example.com', true, null ),
+			'format builds the address from a name'      => array( '{preferred_username}@example.com', 'other@example.com', false, 'link-requires-verified-email' ),
+		);
+	}
+
+	/**
+	 * A true email_verified claim only counts when the linked address is the email claim.
+	 *
+	 * @dataProvider link_by_formatted_email_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string      $email_format          The Email Formatting setting.
+	 * @param string      $email_claim           The email claim.
+	 * @param bool        $link_unverified_users Whether linking without a verified email is allowed.
+	 * @param string|null $expected_error        Expected WP_Error code, or null when the user should be linked.
+	 */
+	public function test_link_existing_user_by_formatted_email( string $email_format, string $email_claim, bool $link_unverified_users, ?string $expected_error ) {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		$user_claim = array(
+			'email'              => $email_claim,
+			'email_verified'     => true,
+			'upn'                => 'linked@example.com',
+			'preferred_username' => 'linked',
+		);
+
+		$result = $this->create_linking_client_wrapper( $link_unverified_users, false, $email_format )->create_new_user( 'new-subject', $user_claim );
+
+		if ( null === $expected_error ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
 		} else {
 			$this->assertWPError( $result );
 			$this->assertSame( $expected_error, $result->get_error_code() );
@@ -970,6 +1244,183 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'link-identity-mismatch', $result->get_error_code() );
 		$this->assertSame( 'original-subject', get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+	}
+
+	/**
+	 * Email claims compared with a user whose email is linked@example.com.
+	 *
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public function link_by_email_address_provider(): array {
+		return array(
+			'same address'                  => array( 'linked@example.com', true ),
+			'different letter case'         => array( 'Linked@Example.COM', true ),
+			'surrounding space'             => array( ' linked@example.com ', true ),
+			'accented letter in domain'     => array( 'linked@exämple.com', false ),
+			'accented letter in local part' => array( 'línked@example.com', false ),
+		);
+	}
+
+	/**
+	 * Linking by email requires the claim to be the user's own address.
+	 *
+	 * @dataProvider link_by_email_address_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $claim_email The email claim.
+	 * @param bool   $links       Whether the user should be linked.
+	 */
+	public function test_link_existing_user_by_email_requires_same_address( string $claim_email, bool $links ) {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		$user_claim = array(
+			'email'              => $claim_email,
+			'email_verified'     => true,
+			'preferred_username' => 'idp-user',
+		);
+
+		$result = $this->create_linking_client_wrapper( false )->create_new_user( 'new-subject', $user_claim );
+
+		if ( $links ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( 'link-user-mismatch', $result->get_error_code() );
+			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		}
+	}
+
+	/**
+	 * Linking by user name still matches a user name that differs in letter case.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_link_existing_user_by_username_ignores_letter_case() {
+		$user_id = self::factory()->user->create( array( 'user_login' => 'idp-user' ) );
+		$user_claim = array(
+			'email'              => 'someone@example.com',
+			'email_verified'     => true,
+			'preferred_username' => 'IDP-User',
+		);
+
+		$result = $this->create_linking_client_wrapper( true, true )->create_new_user( 'new-subject', $user_claim );
+
+		$this->assertInstanceOf( WP_User::class, $result );
+		$this->assertSame( $user_id, $result->ID );
+	}
+
+	/**
+	 * User name claims compared with a user whose user name is idp-user.
+	 *
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public function link_by_username_provider(): array {
+		return array(
+			'same name'             => array( 'idp-user', true ),
+			'different letter case' => array( 'Idp-User', true ),
+			'accented letter'       => array( 'ídp-user', false ),
+			'extra character'       => array( 'idp-user!', false ),
+			'surrounding space'     => array( ' idp-user', false ),
+			'email-style name'      => array( 'idp-user@example.com', true ),
+			'email-style, different letter case' => array( 'Idp-User@example.com', true ),
+			'email-style, accented letter' => array( 'ídp-user@example.com', false ),
+			'email-style, extra character' => array( 'idp-user!@example.com', false ),
+		);
+	}
+
+	/**
+	 * Linking by user name requires the claim, without any email domain, to be the user's own user name.
+	 *
+	 * @dataProvider link_by_username_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $claim_username The user name claim.
+	 * @param bool   $links          Whether the user should be linked.
+	 */
+	public function test_link_existing_user_by_username_requires_same_name( string $claim_username, bool $links ) {
+		$user_id = self::factory()->user->create( array( 'user_login' => 'idp-user' ) );
+		$user_claim = array(
+			'email'              => 'someone@example.com',
+			'email_verified'     => true,
+			'preferred_username' => $claim_username,
+		);
+
+		$result = $this->create_linking_client_wrapper( true, true )->create_new_user( 'new-subject', $user_claim );
+
+		if ( $links ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
+		} else {
+			$this->assertWPError( $result );
+			$this->assertSame( 'link-user-mismatch', $result->get_error_code() );
+			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
+		}
+	}
+
+	/**
+	 * Identities looked up for a user whose stored identity is subject-abc.
+	 *
+	 * @return array<string, array{0: string, 1: bool}>
+	 */
+	public function user_by_identity_provider(): array {
+		return array(
+			'same identity'         => array( 'subject-abc', true ),
+			'different letter case' => array( 'Subject-ABC', false ),
+			'accented letter'       => array( 'subject-äbc', false ),
+		);
+	}
+
+	/**
+	 * A user is found by identity only when the stored identity is the same string.
+	 *
+	 * @dataProvider user_by_identity_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $subject_identity The identity to look up.
+	 * @param bool   $found            Whether the user should be found.
+	 */
+	public function test_get_user_by_identity_requires_same_identity( string $subject_identity, bool $found ) {
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'subject-abc', true );
+
+		$result = $this->client_wrapper->get_user_by_identity( $subject_identity );
+
+		if ( $found ) {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $user_id, $result->ID );
+		} else {
+			$this->assertFalse( $result );
+		}
+	}
+
+	/**
+	 * A user is found by an identity stored with the blog prefix.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_get_user_by_identity_finds_blog_prefixed_identity() {
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'subject-abc' );
+
+		$result = $this->client_wrapper->get_user_by_identity( 'subject-abc' );
+
+		$this->assertInstanceOf( WP_User::class, $result );
+		$this->assertSame( $user_id, $result->ID );
+	}
+
+	/**
+	 * Of two users with similar identities, the one with the same identity is found.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_get_user_by_identity_picks_same_identity_among_similar() {
+		$other_id = self::factory()->user->create();
+		update_user_option( $other_id, 'openid-connect-generic-subject-identity', 'Subject-ABC', true );
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'subject-abc', true );
+
+		$this->assertSame( $user_id, $this->client_wrapper->get_user_by_identity( 'subject-abc' )->ID );
+		$this->assertSame( $other_id, $this->client_wrapper->get_user_by_identity( 'Subject-ABC' )->ID );
 	}
 
 	/**
