@@ -132,6 +132,7 @@ class OpenID_Connect_Generic_Settings_Page {
 		);
 
 		if ( $hook ) {
+			add_action( 'load-' . $hook, array( $this, 'add_url_fields' ) );
 			add_action( 'load-' . $hook, array( $this, 'add_help_tabs' ) );
 		}
 	}
@@ -353,8 +354,16 @@ class OpenID_Connect_Generic_Settings_Page {
 				$field
 			);
 		}
+	}
 
-		// The URLs tab shows addresses, not settings, so they are never saved.
+	/**
+	 * Add the URLs tab's addresses to the settings page, when the page loads.
+	 *
+	 * They are shown, not saved, so they're only worked out for the settings page itself.
+	 *
+	 * @return void
+	 */
+	public function add_url_fields() {
 		foreach ( $this->get_urls() as $key => $url ) {
 			add_settings_field(
 				$key,

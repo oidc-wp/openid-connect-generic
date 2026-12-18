@@ -372,6 +372,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$GLOBALS['plugin_page'] = 'openid-connect-generic-settings';
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$settings_page->admin_init();
+		$settings_page->add_url_fields();
 		ob_start();
 		$settings_page->settings_page();
 		return ob_get_clean();
@@ -1181,5 +1182,27 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'kept', $saved['extra_in_users'] );
 		$this->assertSame( 'also kept', $saved['extra_own_section'] );
+	}
+
+	/**
+	 * The URLs are only worked out when the settings page loads, not on every admin request.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_url_fields_are_added_only_when_the_settings_page_loads() {
+		global $wp_settings_fields;
+		$wp_settings_fields = array();
+		$settings_page = $this->create_settings_page();
+
+		$settings_page->admin_init();
+		$this->assertArrayNotHasKey( 'url_settings', $wp_settings_fields['openid-connect-generic-settings'] ?? array() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'dashboard' );
+		$settings_page->admin_menu();
+		do_action( 'load-' . get_plugin_page_hookname( 'openid-connect-generic-settings', 'options-general.php' ) );
+		set_current_screen( 'front' );
+
+		$this->assertArrayHasKey( 'redirect_uri', $wp_settings_fields['openid-connect-generic-settings']['url_settings'] );
 	}
 }
