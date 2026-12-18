@@ -29,6 +29,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	public function tearDown(): void {
 		parent::tearDown();
 		remove_all_filters( 'openid-connect-generic-login-button-text' );
+		// Printed styles are remembered; start each test with a fresh registry.
+		$GLOBALS['wp_styles'] = null;
 	}
 
 	/**
@@ -215,10 +217,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$href_value = $matches[1];
 
-		// URL should not contain unescaped ampersands in HTML context.
-		// Raw URL has & but in HTML it could be &amp; depending on how esc_url_raw works.
+		// The URL is escaped for an HTML attribute: no bare ampersands.
 		$this->assertStringContainsString( 'https://idp.example.com/authorize', $href_value );
-		$this->assertStringContainsString( 'client_id=test', $href_value );
+		$this->assertStringContainsString( 'client_id=test&#038;redirect_uri=', $href_value );
+		$this->assertDoesNotMatchRegularExpression( '/&(?!#038;)/', $href_value );
 	}
 
 	/**
@@ -929,6 +931,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$styles = ob_get_clean();
 		$this->assertStringContainsString( '.openid-connect-login-divider', $styles );
 		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		// WordPress versions differ in how they quote the attribute.
+		$this->assertMatchesRegularExpression( '/id=[\'"]openid-connect-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
 	}
 
@@ -1278,6 +1282,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
 		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		// WordPress versions differ in how they quote the attribute.
+		$this->assertMatchesRegularExpression( '/id=[\'"]openid-connect-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
 		$this->assertStringContainsString( '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
@@ -1290,4 +1296,59 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertSame( $block, apply_filters( 'render_block_woocommerce/checkout', $block ) );
 	}
 
+	/**
+	 * Test that register() instantiates the class it is called on, so a
+	 * subclass can change the login form without re-registering its hooks.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_register_instantiates_subclass() {
+		$settings = $this->create_settings_stub();
+		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+
+		OpenID_Connect_Generic_Login_Form_Test_Subclass::register( $settings, $client_wrapper, $client );
+
+		global $shortcode_tags;
+		$callback = $shortcode_tags['openid_connect_generic_login_button'];
+		$this->assertInstanceOf( OpenID_Connect_Generic_Login_Form_Test_Subclass::class, $callback[0] );
+		$this->assertSame( 'subclass button', do_shortcode( '[openid_connect_generic_login_button]' ) );
+	}
+
+	/**
+	 * Test that remove_login_form() prints a script that removes the login form.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_remove_login_form_prints_script() {
+		$login_form = new OpenID_Connect_Generic_Login_Form(
+			$this->create_settings_stub(),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+
+		ob_start();
+		$login_form->remove_login_form();
+		$output = ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '/^<script[^>]*>.*getElementById\("user_login"\)\.form.*<\/script>\s*$/s', $output );
+	}
+
+}
+
+/**
+ * A login form subclass, as a plugin extending this one would write it.
+ */
+class OpenID_Connect_Generic_Login_Form_Test_Subclass extends OpenID_Connect_Generic_Login_Form {
+
+	/**
+	 * Replace the login button.
+	 *
+	 * @param array $atts Shortcode attributes.
+	 *
+	 * @return string
+	 */
+	public function make_login_button( $atts = array() ) {
+		return 'subclass button';
+	}
 }

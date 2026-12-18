@@ -28,6 +28,8 @@
  * GitHub Plugin URI: https://github.com/oidc-wp/openid-connect-generic
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /*
 Notes
   Spec Doc - http://openid.net/specs/openid-connect-basic-1_0-32.html
@@ -94,6 +96,8 @@ Notes
  *
  * @package OpenID_Connect_Generic
  * @category  General
+ *
+ * @phpstan-consistent-constructor
  */
 class OpenID_Connect_Generic {
 
@@ -130,21 +134,21 @@ class OpenID_Connect_Generic {
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
 	 */
-	private $settings;
+	protected $settings;
 
 	/**
 	 * Plugin logs.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Logger
 	 */
-	private $logger;
+	protected $logger;
 
 	/**
 	 * Openid Connect Generic client
 	 *
 	 * @var OpenID_Connect_Generic_Client
 	 */
-	private $client;
+	protected $client;
 
 	/**
 	 * Client wrapper.
@@ -207,7 +211,7 @@ class OpenID_Connect_Generic {
 		OpenID_Connect_Generic_Login_Form::register( $this->settings, $this->client_wrapper, $this->client );
 
 		// Add a shortcode to get the auth URL.
-		add_shortcode( 'openid_connect_generic_auth_url', array( $this->client_wrapper, 'get_authentication_url' ) );
+		add_shortcode( 'openid_connect_generic_auth_url', array( $this, 'make_auth_url' ) );
 
 		// Add actions to our scheduled cron jobs.
 		add_action( 'openid-connect-generic-cron-daily', array( $this, 'cron_states_garbage_collection' ) );
@@ -239,6 +243,21 @@ class OpenID_Connect_Generic {
 	public function reset_jwks_retry_wait( $value ) {
 		OpenID_Connect_Generic_JWT_Validator::reset_retry_waits();
 		return $value;
+	}
+
+	/**
+	 * Shortcode callback: the authentication URL, escaped for HTML.
+	 *
+	 * The shortcode's output lands in post content (an href, or text), so it
+	 * is escaped with esc_url(). get_authentication_url() itself stays raw,
+	 * because wp_redirect() uses it too.
+	 *
+	 * @param array|string $atts Shortcode attributes ('' when there are none).
+	 *
+	 * @return string
+	 */
+	public function make_auth_url( $atts = array() ) {
+		return esc_url( $this->client_wrapper->get_authentication_url( $atts ) );
 	}
 
 	/**
@@ -722,7 +741,7 @@ class OpenID_Connect_Generic {
 
 		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', $settings->enable_logging, $settings->log_limit );
 
-		$plugin = new self( $settings, $logger );
+		$plugin = new static( $settings, $logger );
 
 		add_action( 'init', array( $plugin, 'init' ) );
 
@@ -740,7 +759,7 @@ class OpenID_Connect_Generic {
 	 */
 	public static function instance() {
 		if ( null === self::$_instance ) {
-			self::bootstrap();
+			static::bootstrap();
 		}
 		return self::$_instance;
 	}
