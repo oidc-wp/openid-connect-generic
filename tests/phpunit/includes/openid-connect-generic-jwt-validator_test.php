@@ -1456,7 +1456,9 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			$secret    = JWK::parseKey( $jwk + array( 'alg' => 'HS256' ) )->getKeyMaterial();
 			$forged    = $header . '.' . $body . '.' . $b64( hash_hmac( 'sha256', $header . '.' . $body, $secret, true ) );
 			$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $jwk ) ) );
-			$this->assertWPError( $validator->validate_logout_token( $forged ), "HS256 with an $type public key must be rejected" );
+			$result    = $validator->validate_logout_token( $forged );
+			$this->assertWPError( $result, "HS256 with an $type public key must be rejected" );
+			$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
 		}
 
 		// A real ES256 token still verifies against the EC key without an "alg".
@@ -1499,13 +1501,13 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 
 			// Unsigned token (alg none).
 			$unsigned = $b64( wp_json_encode( array( 'alg' => 'none', 'typ' => 'JWT', 'kid' => 'test-key-id' ) ) ) . '.' . $body . '.';
-			$this->assertWPError( $validator->validate_logout_token( $unsigned ), 'alg none must be rejected' );
+			$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $unsigned )->get_error_code(), 'alg none must be rejected' );
 
 			// Algorithm confusion: HS256 signed with the public RSA key as the secret.
 			$public_pem = openssl_pkey_get_details( $this->public_key )['key'];
 			$header     = $b64( wp_json_encode( array( 'alg' => 'HS256', 'typ' => 'JWT', 'kid' => 'test-key-id' ) ) );
 			$confused   = $header . '.' . $body . '.' . $b64( hash_hmac( 'sha256', $header . '.' . $body, $public_pem, true ) );
-			$this->assertWPError( $validator->validate_logout_token( $confused ), 'HS256 with the public key must be rejected' );
+			$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $confused )->get_error_code(), 'HS256 with the public key must be rejected' );
 		}
 
 		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( true ) );
@@ -1518,7 +1520,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			)
 		);
 		$other     = JWT::encode( $this->logout_token_payload(), $other_key, 'RS256', 'test-key-id' );
-		$this->assertWPError( $validator->validate_logout_token( $other ), 'a token from another key must be rejected' );
+		$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $other )->get_error_code(), 'a token from another key must be rejected' );
 
 		// Expired, and from another issuer.
 		$expired = $this->create_jwt_token(
@@ -1529,7 +1531,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 				)
 			)
 		);
-		$this->assertWPError( $validator->validate_logout_token( $expired ), 'an expired token must be rejected' );
+		$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $expired )->get_error_code(), 'an expired token must be rejected' );
 
 		$wrong_issuer = $this->create_jwt_token( $this->logout_token_payload( array( 'iss' => 'https://attacker.example.com' ) ) );
 		$this->assertSame( 'invalid-iss', $validator->validate_logout_token( $wrong_issuer )->get_error_code() );
@@ -1669,5 +1671,41 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			$this->assertWPError( $result, $label );
 			$this->assertSame( 'missing-logout-event', $result->get_error_code(), $label );
 		}
+	}
+
+	/**
+	 * An EC key without "alg" is only used with its own curve's algorithm.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_jwks_without_alg_uses_only_the_curve_algorithm() {
+		$b64 = function ( $value ) {
+			return rtrim( strtr( base64_encode( $value ), '+/', '-_' ), '=' );
+		};
+		$key = openssl_pkey_new(
+			array(
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+				'curve_name' => 'secp384r1',
+			)
+		);
+		$details = openssl_pkey_get_details( $key )['ec'];
+		$jwk = array(
+			'kty' => 'EC',
+			'crv' => 'P-384',
+			'kid' => 'test-key-id',
+			'x' => $b64( $details['x'] ),
+			'y' => $b64( $details['y'] ),
+		);
+		$payload = $this->create_valid_payload();
+
+		// Signed with the P-384 key, but with ES256, which the JWT library would accept for this key.
+		$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $jwk ) ) );
+		$result = $validator->validate_id_token( JWT::encode( $payload, $key, 'ES256', 'test-key-id' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+
+		// The curve's own algorithm verifies.
+		$this->assertIsArray( $validator->validate_id_token( JWT::encode( $payload, $key, 'ES384', 'test-key-id' ) ) );
 	}
 }

@@ -1820,4 +1820,28 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
 		$this->assertSame( array( 'sid-one', 'sid-two' ), $remaining );
 	}
+
+	/**
+	 * Test that the back-channel logout endpoint is only registered when the setting is on.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_endpoint_follows_the_setting() {
+		set_current_screen( 'dashboard' );
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+
+		foreach ( array( 0, 1 ) as $enabled ) {
+			remove_all_actions( 'wp_ajax_nopriv_openid-connect-backchannel-logout' );
+			remove_all_actions( 'wp_ajax_openid-connect-backchannel-logout' );
+			$settings = new OpenID_Connect_Generic_Option_Settings( array( 'backchannel_logout' => $enabled ) );
+
+			OpenID_Connect_Generic_Client_Wrapper::register( $client, $settings, $logger );
+
+			$this->assertSame( (bool) $enabled, has_action( 'wp_ajax_nopriv_openid-connect-backchannel-logout' ), "nopriv, setting $enabled" );
+			$this->assertSame( (bool) $enabled, has_action( 'wp_ajax_openid-connect-backchannel-logout' ), "logged in, setting $enabled" );
+		}
+
+		set_current_screen( 'front' );
+	}
 }
