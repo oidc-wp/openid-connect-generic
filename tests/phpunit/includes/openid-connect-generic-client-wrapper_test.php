@@ -1737,4 +1737,22 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertSame( array( 'sid-one' ), $remaining );
 		$this->assertCount( 1, $other_manager->get_all() );
 	}
+
+	/**
+	 * Test that a used logout token is remembered for as long as it could still be accepted, including clock skew.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_remembers_tokens_through_clock_skew() {
+		$claims = array(
+			'jti' => 'jti-skew',
+			'exp' => time() + 300,
+			'sub' => 'nobody-here',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$timeout = (int) get_option( '_transient_timeout_openid-connect-generic-logout-' . md5( 'jti-skew' ) );
+		$this->assertGreaterThanOrEqual( time() + 300 + OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW - 5, $timeout );
+	}
 }

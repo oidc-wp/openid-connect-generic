@@ -935,7 +935,8 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		if ( get_transient( $replay_key ) ) {
 			return new WP_Error( 'logout-token-replayed', __( 'Logout token has already been used.', 'daggerhart-openid-connect-generic' ) );
 		}
-		set_transient( $replay_key, 1, max( MINUTE_IN_SECONDS, intval( $claims['exp'] ?? 0 ) - time() ) );
+		// Remember it for as long as it could still be accepted, which includes the allowed clock skew.
+		set_transient( $replay_key, 1, max( MINUTE_IN_SECONDS, intval( $claims['exp'] ?? 0 ) - time() + OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW ) );
 
 		$sid  = $claims['sid'] ?? '';
 		$user = ! empty( $claims['sub'] ) ? $this->get_user_by_identity( (string) $claims['sub'] ) : $this->get_user_by_session_id( $sid );
