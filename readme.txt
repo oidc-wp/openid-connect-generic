@@ -61,7 +61,7 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 = 3.12.1 =
 
-Fixes logins when the JWKS endpoint fails or publishes keys the plugin can't use. Tokens signed with RSA keys shorter than 2048 bits are now rejected. If your identity provider runs on a non-standard port and your Issuer setting leaves the port out, add it.
+Bug-fix release, no new features: fixes seven bugs, some reported years ago, and keeps logins working when the JWKS endpoint fails or lists keys the plugin can't use. Tokens signed with RSA keys under 2048 bits are now rejected. On a non-standard IdP port, include the port in your Issuer.
 
 = 3.12.0 =
 
