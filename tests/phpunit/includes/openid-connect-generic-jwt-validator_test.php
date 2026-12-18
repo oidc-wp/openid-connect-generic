@@ -1625,4 +1625,17 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $this->jwks_requests );
 	}
+
+	/**
+	 * A logout token is refused when no issuer is known to check it against.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_requires_a_known_issuer() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks(), 'https://example.com/jwks', '' );
+
+		$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'iss' => 'https://elsewhere.example.com' ) ) ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'issuer-not-configured', $result->get_error_code() );
+	}
 }

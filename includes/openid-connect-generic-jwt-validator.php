@@ -911,6 +911,13 @@ class OpenID_Connect_Generic_JWT_Validator {
 			return $error;
 		}
 
+		// The spec requires checking the issuer, so a logout token needs one to check against.
+		if ( empty( $this->issuer ) ) {
+			$error = new WP_Error( 'issuer-not-configured', __( 'Logout tokens need an issuer to check against. Set the Issuer setting.', 'daggerhart-openid-connect-generic' ) );
+			$this->logger->log( $error, 'logout-token-invalid' );
+			return $error;
+		}
+
 		$decoded_jwt = $this->decode_jwt( $logout_token, true );
 		if ( is_wp_error( $decoded_jwt ) ) {
 			return $decoded_jwt;
