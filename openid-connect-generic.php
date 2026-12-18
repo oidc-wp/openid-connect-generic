@@ -53,6 +53,7 @@ Notes
   - openid-connect-modify-token-response-before-validation - modify the token response before validation
   - openid-connect-modify-id-token-claim-before-validation - modify the token claim before validation
   - openid-connect-generic-new-state-value     - modify the user's state value before it us saved.
+  - openid-connect-generic-show-discovery-import - (bool) show the discovery document import on the settings page
 
   Actions
   - openid-connect-generic-user-create                     - 2 args: fires when a new user is created by this plugin
