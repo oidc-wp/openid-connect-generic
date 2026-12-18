@@ -147,18 +147,38 @@ class OpenID_Connect_Generic_Login_Preview_Test extends WP_UnitTestCase {
 	public function test_no_preview_without_valid_nonce() {
 		$this->log_in( 'administrator' );
 		$settings = $this->create_settings();
+		$preview_class = get_class(
+			new class( $settings, 'login' ) extends OpenID_Connect_Generic_Login_Preview {
+				/**
+				 * Don't end the test run.
+				 *
+				 * @return void
+				 */
+				protected static function end_static_request() {}
+			}
+		);
+		$status = 0;
+		$capture_status = function ( $header, $code ) use ( &$status ) {
+			$status = $code;
+			return $header;
+		};
+		add_filter( 'status_header', $capture_status, 10, 2 );
 
 		foreach ( array( 'not-a-nonce', wp_create_nonce( 'another-action' ) ) as $nonce ) {
+			$status = 0;
 			$this->set_preview_request( 'login', array( 'login_button_text' => 'Changed' ), $nonce );
-			try {
-				OpenID_Connect_Generic_Login_Preview::maybe_start( $settings );
-				$this->fail( 'The preview should say it has expired.' );
-			} catch ( WPDieException $e ) {
-				$this->assertStringContainsString( 'This preview has expired.', $e->getMessage() );
-			}
+			ob_start();
+			$result = $preview_class::maybe_start( $settings );
+			$output = ob_get_clean();
+
+			$this->assertNull( $result );
+			$this->assertSame( 403, $status );
+			$this->assertStringContainsString( 'This preview has expired.', $output );
 			$this->assertSame( 'Saved text', $settings->login_button_text );
 			$this->assertTrue( is_user_logged_in() );
 		}
+
+		remove_filter( 'status_header', $capture_status, 10 );
 	}
 
 	/**

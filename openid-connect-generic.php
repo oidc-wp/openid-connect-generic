@@ -16,7 +16,7 @@
  * Plugin Name:       OpenID Connect Generic
  * Plugin URI:        https://github.com/oidc-wp/openid-connect-generic
  * Description:       Connect to an OpenID Connect identity provider using Authorization Code Flow.
- * Version:           3.11.6
+ * Version:           3.12.1
  * Requires at least: 6.7
  * Requires PHP:      8.2
  * Author:            daggerhart
@@ -64,12 +64,14 @@ Notes
   - openid-connect-generic-no-state-provided               - the authorization response has no state.
   - openid-connect-generic-state-not-found                 - the given state does not exist in the database, regardless of its expiration.
   - openid-connect-generic-state-expired                   - the given state exists, but expired before this login attempt.
+  - openid-connect-generic-backchannel-logout              - 2 args: $user, logout token claims. Fires after a back-channel logout ended the user's sessions.
 
   User Meta (since v3.10.4 prefixed with the blog database prefix, for example wp_2_openid-connect-generic-subject-identity)
   - [[BLOG_DB_PREFIX]]openid-connect-generic-subject-identity    - the identity of the user provided by the idp
   - [[BLOG_DB_PREFIX]]openid-connect-generic-last-id-token-claim - the user's most recent id_token claim, decoded
   - [[BLOG_DB_PREFIX]]openid-connect-generic-last-user-claim     - the user's most recent user_claim
   - [[BLOG_DB_PREFIX]]openid-connect-generic-last-token-response - the user's most recent token response
+  - session_tokens: WordPress sessions started with OpenID Connect store the IDP's session ID under openid-connect-generic-sid
 
   Options
   - openid_connect_generic_settings                - plugin settings
@@ -80,6 +82,7 @@ Notes
 
   Transients
   - openid-connect-generic-state--<state>          - generated login states
+  - openid-connect-generic-logout-<md5 of jti>     - used back-channel logout tokens, kept until they expire
 */
 
 
@@ -105,7 +108,7 @@ class OpenID_Connect_Generic {
 	 *
 	 * @var string
 	 */
-	const VERSION = '3.11.6';
+	const VERSION = '3.12.1';
 
 	/**
 	 * Option flagging the admin notice about linking users without a verified email.
@@ -220,7 +223,21 @@ class OpenID_Connect_Generic {
 			add_action( 'admin_init', array( $this, 'dismiss_admin_notice_link_unverified_users' ) );
 			add_action( 'admin_notices', array( $this, 'admin_notice_redirect_uri_changed' ) );
 			add_action( 'admin_init', array( $this, 'dismiss_admin_notice_redirect_uri_changed' ) );
+			// Runs on every save, even when nothing changed.
+			add_filter( 'pre_update_option_' . $this->settings->get_option_name(), array( $this, 'reset_jwks_retry_wait' ) );
 		}
+	}
+
+	/**
+	 * Let the next login fetch the JWKS at once after the settings are saved.
+	 *
+	 * @param mixed $value The settings being saved.
+	 *
+	 * @return mixed The settings, unchanged.
+	 */
+	public function reset_jwks_retry_wait( $value ) {
+		OpenID_Connect_Generic_JWT_Validator::reset_retry_waits();
+		return $value;
 	}
 
 	/**

@@ -618,7 +618,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			),
 			'jwks_cache_ttl' => array(
 				'title'       => __( 'JWKS Cache TTL (seconds)', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Time in seconds to cache JWKS keys. Default: 3600 (1 hour)', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'Time in seconds to cache JWKS keys when the identity provider\'s response has no Cache-Control max-age. Default: 3600 (1 hour)', 'daggerhart-openid-connect-generic' ),
 				'example'     => 3600,
 				'type'        => 'number',
 			),

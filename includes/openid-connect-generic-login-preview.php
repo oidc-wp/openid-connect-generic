@@ -97,11 +97,8 @@ class OpenID_Connect_Generic_Login_Preview {
 
 		// An old settings page's nonce has expired. Say so, rather than show the page with the saved settings.
 		if ( ! wp_verify_nonce( $nonce, self::NONCE_ACTION ) ) {
-			wp_die(
-				esc_html__( 'This preview has expired. Reload the settings page to preview again.', 'daggerhart-openid-connect-generic' ),
-				esc_html__( 'Preview expired', 'daggerhart-openid-connect-generic' ),
-				array( 'response' => 403 )
-			);
+			static::send_expired_page();
+			return null;
 		}
 
 		$preview_settings = isset( $_GET[ self::SETTINGS_QUERY_VAR ] ) && is_array( $_GET[ self::SETTINGS_QUERY_VAR ] )
@@ -273,6 +270,33 @@ class OpenID_Connect_Generic_Login_Preview {
 		</html>
 		<?php
 		$this->end_request();
+	}
+
+	/**
+	 * Answer a preview request whose nonce has expired, and end the request.
+	 *
+	 * @return void
+	 */
+	protected static function send_expired_page() {
+		status_header( 403 );
+		nocache_headers();
+		printf(
+			'<!DOCTYPE html><html><head><meta charset="utf-8"><title>%1$s</title></head><body><p>%2$s</p></body></html>',
+			esc_html__( 'Preview expired', 'daggerhart-openid-connect-generic' ),
+			esc_html__( 'This preview has expired. Reload the settings page to preview again.', 'daggerhart-openid-connect-generic' )
+		);
+		static::end_static_request();
+	}
+
+	/**
+	 * End the request from a static method.
+	 *
+	 * @codeCoverageIgnore
+	 *
+	 * @return void
+	 */
+	protected static function end_static_request() {
+		exit;
 	}
 
 	/**

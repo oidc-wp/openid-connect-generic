@@ -997,7 +997,6 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 
 		$this->assertSame( '', $saved['client_id'] );
 	}
-
 	/**
 	 * Test that WooCommerce Login is locked and shows the constant's value when OIDC_WOOCOMMERCE_LOGIN is set.
 	 *

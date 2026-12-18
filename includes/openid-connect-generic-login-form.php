@@ -119,7 +119,7 @@ class OpenID_Connect_Generic_Login_Form {
 		if ( in_array( $settings->password_login, array( 'linked', 'roles' ), true ) ) {
 			add_filter( 'authenticate', array( $login_form, 'start_password_login_check' ), PHP_INT_MIN );
 			add_action( 'application_password_did_authenticate', array( $login_form, 'record_application_password_login' ) );
-			add_filter( 'authenticate', array( $login_form, 'block_password_login' ), 30 );
+			add_filter( 'authenticate', array( $login_form, 'block_password_login' ), 30, 2 );
 			add_filter( 'allow_password_reset', array( $login_form, 'block_password_reset' ), 10, 2 );
 		}
 
@@ -294,24 +294,50 @@ class OpenID_Connect_Generic_Login_Form {
 	/**
 	 * Block password logins for users who must log in with OpenID Connect.
 	 *
-	 * Runs after WordPress has checked the password, so a wrong password still gets the
-	 * normal error and nothing reveals which users must use OpenID Connect. OpenID Connect
-	 * logins don't use this filter, and a user's own Application Passwords are still allowed.
+	 * Decides from the account the user name or email names, not from whether the password
+	 * was right, so a blocked user gets the same answer for a right and a wrong password.
+	 * Otherwise the answer would confirm a guessed password, which matters if the setting is
+	 * turned off later or the password is used elsewhere. The cost is that the login form shows
+	 * which accounts must use OpenID Connect, as WordPress already shows which accounts exist.
 	 *
-	 * @param WP_User|WP_Error|null $user The result of the earlier authentication checks.
+	 * OpenID Connect logins don't use this filter, and a user's own Application Passwords are still allowed.
+	 *
+	 * @param WP_User|WP_Error|null $user     The result of the earlier authentication checks.
+	 * @param string                $username The user name or email address being logged in with.
 	 *
 	 * @return WP_User|WP_Error|null
 	 */
-	public function block_password_login( $user ) {
-		if ( ! $user instanceof WP_User || $user->ID === $this->application_password_user_id ) {
+	public function block_password_login( $user, $username = '' ) {
+		if ( $user instanceof WP_User && $user->ID === $this->application_password_user_id ) {
 			return $user;
 		}
 
-		if ( ! $this->is_password_login_blocked( $user ) ) {
+		$account = $user instanceof WP_User ? $user : $this->get_user_by_login_name( $username );
+		if ( ! $account instanceof WP_User || ! $this->is_password_login_blocked( $account ) ) {
 			return $user;
 		}
 
 		return new WP_Error( 'password-login-blocked', $this->get_password_login_blocked_message() );
+	}
+
+	/**
+	 * Find the user a login names, the way WordPress does: by user name, then by email address.
+	 *
+	 * @param mixed $username The user name or email address being logged in with.
+	 *
+	 * @return WP_User|false
+	 */
+	private function get_user_by_login_name( $username ) {
+		if ( ! is_string( $username ) || '' === $username ) {
+			return false;
+		}
+
+		$user = get_user_by( 'login', $username );
+		if ( ! $user && is_email( $username ) ) {
+			$user = get_user_by( 'email', $username );
+		}
+
+		return $user;
 	}
 
 	/**

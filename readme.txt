@@ -2,8 +2,8 @@
 Contributors: daggerhart, tnolte
 Tags: security, login, oauth2, openidconnect, apps, authentication, autologin, sso
 Requires at least: 6.7
-Tested up to: 7.1
-Stable tag: 3.11.6
+Tested up to: 7.2
+Stable tag: 3.12.1
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -59,9 +59,17 @@ On the settings page for this plugin (Dashboard > Settings > OpenID Connect Gene
 
 == Upgrade Notice ==
 
+= 3.12.1 =
+
+Bug-fix release, no new features: fixes seven bugs, some reported years ago, and keeps logins working when the JWKS endpoint fails or lists keys the plugin can't use. Tokens signed with RSA keys under 2048 bits are now rejected. On a non-standard IdP port, include the port in your Issuer.
+
 = 3.12.0 =
 
-Requires PHP 8.2 and WordPress 6.7 or later. Check your server's PHP version before updating. If Alternate Redirect URI is enabled and WordPress is installed in a subdirectory, the redirect URI changes to your site address. An admin notice shows the old and new URIs: allow the new one at your identity provider.
+Requires PHP 8.2 and WordPress 6.7. Refresh tokens are used again: if your identity provider rejects them, users are logged out, so turn off Enable Refresh Token. With Alternate Redirect URI and WordPress in a subdirectory, the redirect URI changes; see the admin notice.
+
+= 3.11.7 =
+
+SECURITY UPDATE: Hardens account linking.
 
 = 3.11.6 =
 
@@ -81,21 +89,34 @@ SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including 
 
 == Changelog ==
 
+= 3.12.1 =
+
+* Fix: Logins keep working when the identity provider's JWKS endpoint fails, using the last keys fetched successfully. The plugin honors the endpoint's `Cache-Control: max-age` (between 5 minutes and a day), fetches the keys again when a token is signed with a key it hasn't cached, waits before retrying after a failure, and logs the details of failed fetches. While no keys are stored, it retries after a minute, and saving the plugin settings retries at once. The keys are now stored in an `openid_connect_generic_jwks_*` option instead of a transient (#738).
+* Fix: Logins failed with "Unrecognised or unsupported EC curve" when the identity provider's JWKS included keys the plugin can't use, such as EC P-521 or encryption keys. Those keys are now skipped (#662).
+* Fix: Logins failed when the ID token had no `kid` header, even when the JWKS held a single key (#656).
+* Fix: RSA keys from some identity providers failed to parse on newer OpenSSL versions. php-jwt is updated to 7.3.1 (#743), which also rejects tokens signed with RSA keys shorter than 2048 bits.
+* Fix: When a token refresh response had no new refresh token, the stored one was discarded, so users were logged out at the next refresh. This affected identity providers such as Google, Salesforce and AWS Cognito (#404).
+* Fix: The token request now includes a non-default port in the Host header, like the userinfo request. Identity providers on a non-standard port, such as Authentik, issued ID tokens with the wrong issuer (#538).
+* Fix: A list claim, such as Azure AD B2C's `emails`, used in Email Formatting or Display Name Formatting now gives its first value instead of the text "Array". An empty list, or one whose first value isn't text, counts as a missing claim (#161).
+
 = 3.12.0 =
 
-* Requirements: Minimum PHP raised to 8.2 and minimum WordPress to 6.7. Tested up to WordPress 7.1.
+* Requirements: Minimum PHP raised to 8.2 and minimum WordPress to 6.7. Tested up to WordPress 7.2.
 * Fix: Microsoft Entra ID multitenant apps failed issuer validation. Set the Issuer to `https://login.microsoftonline.com/{tenantid}/v2.0`, and `{tenantid}` is replaced with each token's tenant ID (#682).
 * Fix: Logins failed with "Incorrect user claim" when the IDP sent the userinfo `sub` as a number and the ID token `sub` as a string. A missing or empty `sub` is now rejected (#673).
+* Fix: Refresh tokens weren't used since 3.10.4, because the refresh check was added to `init` too late to run. With Enable Refresh Token on (the default), access tokens are refreshed again when they expire, and a user is logged out if the identity provider rejects the refresh (#675).
 * Fix: The token request no longer sends `scope`, which some identity providers, such as OpenIddict, reject. Providers that need it can add it back with the `openid-connect-generic-alter-request` filter (#497).
-* Fix: Sites that install the plugin with Composer had a fatal error on load since 3.11.0, because the plugin required its own `vendor/autoload.php`. It now uses the project's autoloader when its own `vendor/` folder is missing, and shows an admin notice instead of a fatal error if its dependencies can't be found.
+* Fix: Sites that install the plugin with Composer had a fatal error on load since 3.11.0, because the plugin required its own `vendor/autoload.php`. It now uses the project's autoloader when its own `vendor/` folder is missing, and shows an admin notice instead of a fatal error if its dependencies can't be found (#655).
 * Fix: With Alternate Redirect URI enabled, sites with WordPress in a subdirectory (such as Bedrock) sent a callback URL under the WordPress directory, which returned a 404. The callback URL is now relative to the site's home URL (#666). Affected sites see an admin notice with the old and new redirect URIs after updating.
+* Fix: Logins could fail with "headers already sent" on PHP 8.5 when Redirect Back to Origin Page was enabled and errors were displayed, because of a "Using null as an array offset" deprecation (#718).
+* Improvement: Settings and the logger read their option name from `get_option_name()`, so a subclass can store them under a different option (#667).
 * Feature: New `openid-connect-generic-redirect-uri` filter to change the redirect URI sent to the identity provider.
 * Feature: New Shortcode Only login type, which leaves the login button off the login page while the `[openid_connect_generic_login_button]` shortcode still works (#621).
-* Feature: Login Button Text, Login Button Icon, Alternate Redirect URI, Username Key, Identify with User Name, Email Formatting, Nickname Key and Display Name Formatting can be set with the `OIDC_LOGIN_BUTTON_TEXT`, `OIDC_LOGIN_BUTTON_ICON`, `OIDC_ALTERNATE_REDIRECT_URI`, `OIDC_IDENTITY_KEY`, `OIDC_IDENTIFY_WITH_USERNAME`, `OIDC_EMAIL_FORMAT`, `OIDC_NICKNAME_KEY` and `OIDC_DISPLAYNAME_FORMAT` constants.
-* Feature: JWKS Cache Time, HTTP Request Timeout, State Time Limit and Enable Refresh Token can be set with the `OIDC_JWKS_CACHE_TTL`, `OIDC_HTTP_REQUEST_TIMEOUT`, `OIDC_STATE_TIME_LIMIT` and `OIDC_ENABLE_REFRESH_TOKEN` constants (#517). Disable SSL Verify and Allow Internal IDP are left out on purpose, because they turn off security checks.
-* Feature: Define `OIDC_HIDE_DISCOVERY_IMPORT` as `true`, or use the new `openid-connect-generic-show-discovery-import` filter, to hide the discovery document import on the settings page.
-* Feature: The settings page's Help panel lists every `OIDC_*` constant, the values it takes, and which are set on the site, without showing their values.
-* Fix: Importing a discovery document no longer changes settings that constants set, and says which it left alone.
+* Feature: New Login Button Icon setting, an optional icon shown before the button text and drawn in the button's text colour (#683).
+
+= 3.11.7 =
+
+* Security: Hardened account linking and the lookup of linked users.
 
 = 3.11.6 =
 
