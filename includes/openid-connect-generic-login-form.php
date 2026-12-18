@@ -571,11 +571,17 @@ class OpenID_Connect_Generic_Login_Form {
 		if ( ! $this->woocommerce_button_used ) {
 			return;
 		}
-		echo '<style id="openid-connect-woocommerce-login">'
-			. ':where(.openid-connect-woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
+
+		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
+		$handle = 'openid-connect-woocommerce-login';
+		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
+		wp_add_inline_style(
+			$handle,
+			':where(.openid-connect-woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
 			. '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}'
 			. '.openid-connect-login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-login-divider::before,.openid-connect-login-divider::after{content:"";flex:1;border-top:1px solid #ddd}'
-			. '</style>';
+		);
+		wp_print_styles( $handle );
 	}
 
 	/**

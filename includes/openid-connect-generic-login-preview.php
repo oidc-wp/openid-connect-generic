@@ -223,7 +223,11 @@ class OpenID_Connect_Generic_Login_Preview {
 	 * @return void
 	 */
 	public function print_preview_styles() {
-		echo '<style id="openid-connect-preview">a,button,input,select,textarea,label,summary{pointer-events:none!important}</style>';
+		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
+		$handle = 'openid-connect-preview';
+		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
+		wp_add_inline_style( $handle, 'a,button,input,select,textarea,label,summary{pointer-events:none!important}' );
+		wp_print_styles( $handle );
 	}
 
 	/**
