@@ -1133,4 +1133,53 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'settings-error', $output );
 		$this->assertSame( 1, substr_count( $output, 'id="setting-error-' ) );
 	}
+
+	/**
+	 * Fields other plugins add through the settings fields filter still render in the form and save,
+	 * both in one of the plugin's sections and in a section of their own.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_fields_added_by_filter_render_and_save() {
+		$add_fields = function ( $fields ) {
+			$fields['extra_in_users'] = array(
+				'title'       => 'Extra in Users',
+				'description' => 'Added by another plugin.',
+				'type'        => 'text',
+				'section'     => 'user_settings',
+			);
+			$fields['extra_own_section'] = array(
+				'title'       => 'Extra in its own section',
+				'description' => 'Added by another plugin.',
+				'type'        => 'text',
+				'section'     => 'extra_section',
+			);
+			return $fields;
+		};
+		add_filter( 'openid-connect-generic-settings-fields', $add_fields );
+		add_settings_section( 'extra_section', 'Extra Section', '__return_null', 'openid-connect-generic-settings' );
+
+		$settings_page = $this->create_settings_page();
+		$output = $this->render_settings_page( $settings_page );
+		$saved = $settings_page->sanitize_settings(
+			array(
+				'extra_in_users' => 'kept',
+				'extra_own_section' => 'also kept',
+			)
+		);
+
+		remove_filter( 'openid-connect-generic-settings-fields', $add_fields );
+		global $wp_settings_sections;
+		unset( $wp_settings_sections['openid-connect-generic-settings']['extra_section'] );
+
+		$this->assertStringContainsString( 'id="extra_in_users"', $this->get_tab_panel( $output, 'users' ) );
+		$this->assertStringContainsString( 'data-oidc-tab="section-extra_section"', $output );
+
+		$form = substr( $output, strpos( $output, 'action="options.php"' ) );
+		$form = substr( $form, 0, strpos( $form, '</form>' ) );
+		$this->assertStringContainsString( 'id="extra_own_section"', $form );
+
+		$this->assertSame( 'kept', $saved['extra_in_users'] );
+		$this->assertSame( 'also kept', $saved['extra_own_section'] );
+	}
 }
