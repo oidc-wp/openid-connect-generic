@@ -931,7 +931,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$styles = ob_get_clean();
 		$this->assertStringContainsString( '.openid-connect-login-divider', $styles );
 		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
-		$this->assertStringContainsString( 'id="openid-connect-woocommerce-login-inline-css"', $styles, 'Printed through the styles API' );
+		// WordPress versions differ in how they quote the attribute.
+		$this->assertMatchesRegularExpression( '/id=[\'"]openid-connect-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
 	}
 
@@ -1281,7 +1282,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
 		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
-		$this->assertStringContainsString( 'id="openid-connect-woocommerce-login-inline-css"', $styles, 'Printed through the styles API' );
+		// WordPress versions differ in how they quote the attribute.
+		$this->assertMatchesRegularExpression( '/id=[\'"]openid-connect-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
 		$this->assertStringContainsString( '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
