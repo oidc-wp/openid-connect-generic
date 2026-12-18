@@ -1548,4 +1548,64 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 
 		$this->assertIsArray( $validator->validate_id_token( $token ) );
 	}
+
+	/**
+	 * Expired keys are fetched again before a logout token is verified.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_refetches_expired_keys() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->expire_stored_jwks();
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * A logout token is refused when expired keys can't be fetched again, while an ID token still uses them.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_refuses_expired_keys_when_refresh_fails() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses(
+			$jwks_uri,
+			array(
+				$this->jwks_response( $this->create_jwks() ),
+				$this->jwks_response( 'Forbidden', 403 ),
+			)
+		);
+		$validator = $this->create_validator( $jwks_uri );
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->expire_stored_jwks();
+
+		$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'jwks-keys-expired', $result->get_error_code() );
+		$this->assertSame( 2, $this->jwks_requests );
+
+		// During the backoff, an ID token still verifies with the last good keys; a logout token doesn't, and no request is made.
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->assertSame( 'jwks-keys-expired', $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) )->get_error_code() );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * With a cache TTL of 0, keys never expire, so logout tokens use them without fetching again.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_uses_keys_that_never_expire() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $this->create_jwks() ) ) );
+		$validator = $this->create_validator( $jwks_uri, 'https://example.com', 0 );
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->assertSame( 1, $this->jwks_requests );
+	}
 }

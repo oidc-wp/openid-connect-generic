@@ -170,12 +170,13 @@ class OpenID_Connect_Generic_JWT_Validator {
 	 * with each failure up to RETRY_MAX_DELAY. A longer Retry-After from the IDP
 	 * extends the wait, up to RETRY_AFTER_MAX.
 	 *
-	 * @param bool $refresh Fetch again before the cache expires, as when the token's key isn't cached.
-	 *                      At most once per REFRESH_MIN_INTERVAL.
+	 * @param bool $refresh       Fetch again before the cache expires, as when the token's key isn't cached.
+	 *                            At most once per REFRESH_MIN_INTERVAL.
+	 * @param bool $require_fresh Never return keys past their cache lifetime, even when they can't be fetched again.
 	 *
 	 * @return array|WP_Error The JWKS array, or WP_Error when no keys are available.
 	 */
-	private function fetch_jwks( $refresh = false ) {
+	private function fetch_jwks( $refresh = false, $require_fresh = false ) {
 		$state = $this->get_jwks_state();
 		$now = time();
 		$has_keys = ! empty( $state['jwks'] );
@@ -183,13 +184,13 @@ class OpenID_Connect_Generic_JWT_Validator {
 		if ( $has_keys ) {
 			$fresh = 0 === $state['expires'] || $now < $state['expires'];
 			if ( $refresh ? $now - $state['fetched'] < self::REFRESH_MIN_INTERVAL : $fresh ) {
-				return $state['jwks'];
+				return $this->get_stored_jwks( $state, $now, $require_fresh );
 			}
 		}
 
 		if ( $now < $state['retry_at'] ) {
 			if ( $has_keys ) {
-				return $state['jwks'];
+				return $this->get_stored_jwks( $state, $now, $require_fresh );
 			}
 
 			$this->logger->log(
@@ -208,7 +209,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 			// Another request may have stored new keys while this one waited for the IDP.
 			$latest = $this->get_jwks_state( true );
 			if ( $latest['fetched'] > $state['fetched'] && ! empty( $latest['jwks'] ) ) {
-				return $latest['jwks'];
+				return $this->get_stored_jwks( $latest, $now, $require_fresh );
 			}
 
 			++$latest['failures'];
@@ -227,7 +228,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 			$latest['retry_at'] = $now + $delay;
 			$this->save_jwks_state( $latest );
 
-			return ! empty( $latest['jwks'] ) ? $latest['jwks'] : $result;
+			return ! empty( $latest['jwks'] ) ? $this->get_stored_jwks( $latest, $now, $require_fresh ) : $result;
 		}
 
 		// The IDP's max-age, within our bounds, wins over the setting. A TTL of 0 or less in the setting never expires.
@@ -250,6 +251,29 @@ class OpenID_Connect_Generic_JWT_Validator {
 		);
 
 		return $result['jwks'];
+	}
+
+	/**
+	 * The stored keys, unless only keys within their cache lifetime may be used and these have expired.
+	 *
+	 * @param array $state         The stored JWKS state.
+	 * @param int   $now           The current time.
+	 * @param bool  $require_fresh Refuse keys past their cache lifetime.
+	 *
+	 * @return array|WP_Error The JWKS array, or WP_Error when the keys have expired.
+	 */
+	private function get_stored_jwks( $state, $now, $require_fresh ) {
+		$fresh = 0 === $state['expires'] || $now < $state['expires'];
+		if ( $require_fresh && ! $fresh ) {
+			$error = new WP_Error(
+				'jwks-keys-expired',
+				__( 'The identity provider\'s keys have expired and could not be fetched again.', 'daggerhart-openid-connect-generic' )
+			);
+			$this->logger->log( $error, 'jwks-keys-expired' );
+			return $error;
+		}
+
+		return $state['jwks'];
 	}
 
 	/**
@@ -868,6 +892,10 @@ class OpenID_Connect_Generic_JWT_Validator {
 	/**
 	 * Validate and verify a back-channel logout token.
 	 *
+	 * A logout token arrives directly from the IDP, not over the plugin's own
+	 * TLS connection to it, so its signature is its only protection: it is only
+	 * verified with keys within their cache lifetime.
+	 *
 	 * @see https://openid.net/specs/openid-connect-backchannel-1_0.html#Validation
 	 *
 	 * @param string $logout_token The JWT logout token to validate.
@@ -875,7 +903,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 	 * @return array|WP_Error Array of claims if valid, WP_Error on failure.
 	 */
 	public function validate_logout_token( $logout_token ) {
-		$decoded_jwt = $this->decode_jwt( $logout_token );
+		$decoded_jwt = $this->decode_jwt( $logout_token, true );
 		if ( is_wp_error( $decoded_jwt ) ) {
 			return $decoded_jwt;
 		}
@@ -933,11 +961,12 @@ class OpenID_Connect_Generic_JWT_Validator {
 	/**
 	 * Verify a JWT's signature against the JWKS and decode it.
 	 *
-	 * @param string $jwt The JWT to verify.
+	 * @param string $jwt                The JWT to verify.
+	 * @param bool   $require_fresh_keys Only use keys within their cache lifetime.
 	 *
 	 * @return object|WP_Error The decoded JWT payload, WP_Error on failure.
 	 */
-	private function decode_jwt( $jwt ) {
+	private function decode_jwt( $jwt, $require_fresh_keys = false ) {
 		// Check if JWKS URI is configured.
 		if ( empty( $this->jwks_uri ) ) {
 			$error = new WP_Error(
@@ -949,7 +978,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 		}
 
 		// Fetch JWKS.
-		$jwks = $this->fetch_jwks();
+		$jwks = $this->fetch_jwks( false, $require_fresh_keys );
 		if ( is_wp_error( $jwks ) ) {
 			return $jwks;
 		}
@@ -957,7 +986,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 		// The IDP may have rotated its keys since they were cached.
 		$token_kid = $this->get_jwt_header_kid( $jwt );
 		if ( is_string( $token_kid ) && ! $this->jwks_has_kid( $jwks, $token_kid ) ) {
-			$jwks = $this->fetch_jwks( true );
+			$jwks = $this->fetch_jwks( true, $require_fresh_keys );
 			if ( is_wp_error( $jwks ) ) {
 				return $jwks;
 			}
