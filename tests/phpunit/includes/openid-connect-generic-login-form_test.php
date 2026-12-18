@@ -528,7 +528,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that failed logins are passed through unchanged.
+	 * Test that failed logins are passed through unchanged, unless they name a blocked user.
 	 *
 	 * @group LoginFormTests
 	 */
@@ -540,9 +540,86 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 			)
 		);
 		$error      = new WP_Error( 'incorrect_password', 'Wrong password.' );
+		$editor     = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$subscriber = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
 
 		$this->assertSame( $error, $login_form->block_password_login( $error ) );
+		$this->assertSame( $error, $login_form->block_password_login( $error, $subscriber->user_login ) );
+		$this->assertSame( $error, $login_form->block_password_login( $error, 'no-such-user' ) );
 		$this->assertNull( $login_form->block_password_login( null ) );
+
+		// A blocked user gets the same answer whether or not the password was right.
+		$result = $login_form->block_password_login( $error, $editor->user_login );
+		$this->assertWPError( $result );
+		$this->assertSame( 'password-login-blocked', $result->get_error_code() );
+	}
+
+	/**
+	 * Test that a blocked user gets the same error for a right and a wrong password,
+	 * by user name and by email, so the error doesn't confirm a guessed password.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_hides_whether_the_password_was_right() {
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(
+				array(
+					'password_login'       => 'roles',
+					'password_login_roles' => array( 'subscriber' ),
+				)
+			),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$admin = self::factory()->user->create_and_get(
+			array(
+				'role'       => 'administrator',
+				'user_pass'  => 'real-password',
+				'user_email' => 'blocked-admin@example.com',
+			)
+		);
+
+		$right = wp_authenticate( $admin->user_login, 'real-password' );
+		$this->assertWPError( $right );
+		$this->assertSame( 'password-login-blocked', $right->get_error_code() );
+
+		foreach ( array( $admin->user_login, $admin->user_email ) as $username ) {
+			foreach ( array( 'real-password', 'wrong-password' ) as $password ) {
+				$result = wp_authenticate( $username, $password );
+				$this->assertWPError( $result, "$username / $password" );
+				$this->assertSame( $right->get_error_codes(), $result->get_error_codes(), "$username / $password" );
+				$this->assertSame( $right->get_error_message(), $result->get_error_message(), "$username / $password" );
+			}
+		}
+	}
+
+	/**
+	 * Test that users who may use a password, and unknown users, still get WordPress's own errors.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_password_login_keeps_errors_for_other_users() {
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub(
+				array(
+					'password_login'       => 'roles',
+					'password_login_roles' => array( 'subscriber' ),
+				)
+			),
+			$this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$subscriber = self::factory()->user->create_and_get(
+			array(
+				'role'      => 'subscriber',
+				'user_pass' => 'real-password',
+			)
+		);
+
+		$this->assertSame( 'incorrect_password', wp_authenticate( $subscriber->user_login, 'wrong-password' )->get_error_code() );
+		$this->assertSame( 'invalid_username', wp_authenticate( 'no-such-user', 'wrong-password' )->get_error_code() );
+		$this->assertSame( 'invalid_email', wp_authenticate( 'no-such-user@example.com', 'wrong-password' )->get_error_code() );
+		$this->assertSame( $subscriber->ID, wp_authenticate( $subscriber->user_login, 'real-password' )->ID );
 	}
 
 	/**
