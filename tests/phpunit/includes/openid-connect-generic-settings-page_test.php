@@ -633,7 +633,8 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 1, preg_match( '/<input type="password"\s+id="client_secret"[^>]*>/', $output, $matches ) );
 		$this->assertStringContainsString( 'value="stored-secret"', $matches[0] );
-		$this->assertStringContainsString( 'autocomplete="off"', $matches[0] );
+		// Browsers ignore "off" on password fields and could fill in the admin's own password.
+		$this->assertStringContainsString( 'autocomplete="new-password"', $matches[0] );
 		$this->assertStringContainsString( 'data-1p-ignore="true"', $matches[0] );
 		$this->assertStringContainsString( 'data-lpignore="true"', $matches[0] );
 		$this->assertStringContainsString( 'data-bwignore="true"', $matches[0] );

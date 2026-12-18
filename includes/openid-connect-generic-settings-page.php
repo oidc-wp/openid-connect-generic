@@ -1182,7 +1182,7 @@ class OpenID_Connect_Generic_Settings_Page {
 				id="<?php print esc_attr( $field['key'] ); ?>"
 				class="large-text"
 				name="<?php print esc_attr( $field['name'] ); ?>"
-				autocomplete="off"
+				autocomplete="new-password"
 				data-1p-ignore="true"
 				data-lpignore="true"
 				data-bwignore="true"
