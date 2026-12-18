@@ -934,8 +934,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	/**
 	 * End the WordPress sessions named by a back-channel logout token.
 	 *
-	 * With a sid, only the matching session is ended. With only a sub, or a sid
-	 * that matches no session, all of that user's sessions are ended.
+	 * With a sid, only the matching sessions are ended, and a sid that matches no
+	 * session ends nothing: that session has already ended. With only a sub, all
+	 * of that user's sessions are ended.
 	 *
 	 * @param string $logout_token The JWT logout token.
 	 *
@@ -963,12 +964,16 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			return true;
 		}
 
-		if ( ! $sid || ! $this->destroy_session_by_id( $user->ID, $sid ) ) {
-			// A token with only a sid names one session, so never end the rest.
-			if ( empty( $claims['sub'] ) ) {
+		$manager = WP_Session_Tokens::get_instance( $user->ID );
+		if ( ! $sid ) {
+			$manager->destroy_all();
+		} elseif ( $manager instanceof WP_User_Meta_Session_Tokens ) {
+			if ( ! $this->destroy_session_by_id( $user->ID, $sid ) ) {
 				return true;
 			}
-			WP_Session_Tokens::get_instance( $user->ID )->destroy_all();
+		} else {
+			// Sessions kept outside user meta can't be searched by sid, so end them all.
+			$manager->destroy_all();
 		}
 
 		$this->logger->log( "Back-channel logout for: {$user->user_login} (ID: {$user->ID})", 'backchannel-logout-success' );
@@ -1068,11 +1073,6 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return bool Whether a matching session was found and ended.
 	 */
 	private function destroy_session_by_id( $user_id, $sid ) {
-		// Sessions can only be searched in WordPress's default user meta storage.
-		if ( ! WP_Session_Tokens::get_instance( $user_id ) instanceof WP_User_Meta_Session_Tokens ) {
-			return false;
-		}
-
 		$sessions = get_user_meta( $user_id, 'session_tokens', true );
 		if ( ! is_array( $sessions ) ) {
 			return false;

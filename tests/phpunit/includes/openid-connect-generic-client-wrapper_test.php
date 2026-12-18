@@ -1777,4 +1777,47 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertSame( 'invalid_request', $body['error'] );
 		$this->assertStringNotContainsString( 'Internal detail', wp_json_encode( $body ) );
 	}
+
+	/**
+	 * Test that a logout token with a sub and a sid that matches no session ends nothing.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_sub_and_unknown_sid_ends_nothing() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$manager->create( time() + HOUR_IN_SECONDS );
+		$claims = array(
+			'jti' => 'jti-unknown-sid',
+			'exp' => time() + 300,
+			'sub' => 'idp-user-1',
+			'sid' => 'sid-gone',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+		$this->assertCount( 3, $manager->get_all() );
+	}
+
+	/**
+	 * Test that a sid saved as a number at login matches the same sid as a string in a logout token.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_matches_a_sid_saved_as_a_number() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$token = $manager->create( time() + HOUR_IN_SECONDS );
+		$session = $manager->get( $token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY ] = 12345;
+		$manager->update( $token, $session );
+		$claims = array(
+			'jti' => 'jti-numeric-sid',
+			'exp' => time() + 300,
+			'sub' => 'idp-user-1',
+			'sid' => '12345',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
+		$this->assertSame( array( 'sid-one', 'sid-two' ), $remaining );
+	}
 }
