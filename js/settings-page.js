@@ -88,14 +88,20 @@
 		} );
 	}
 
-	function showTabFromHash() {
+	function tabFromHash() {
 		var tab = window.location.hash.slice( 1 );
-		var exists = tab && wrap.querySelector( '[data-oidc-tab="' + CSS.escape( tab ) + '"]' );
-		showTab( exists ? tab : tabLinks[ 0 ].getAttribute( 'data-oidc-tab' ) );
+		return tab && wrap.querySelector( '[data-oidc-tab="' + CSS.escape( tab ) + '"]' ) ? tab : null;
 	}
 
-	showTabFromHash();
-	window.addEventListener( 'hashchange', showTabFromHash );
+	showTab( tabFromHash() || tabLinks[ 0 ].getAttribute( 'data-oidc-tab' ) );
+
+	// Links to other anchors on the page, such as "Skip to main content", keep the current tab.
+	window.addEventListener( 'hashchange', function () {
+		var tab = tabFromHash();
+		if ( tab ) {
+			showTab( tab );
+		}
+	} );
 
 	tabLinks.forEach( function ( link ) {
 		link.addEventListener( 'click', function ( event ) {
