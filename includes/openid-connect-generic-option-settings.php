@@ -56,6 +56,8 @@
  * Plugin Settings:
  *
  * @property bool $enforce_privacy          The flag to indicates whether a user us required to be authenticated to access the site.
+ * @property string $password_login         Which users must log in with OpenID Connect instead of a password.
+ * @property array  $password_login_roles   The roles still allowed to log in with a password.
  * @property bool $alternate_redirect_uri   The flag to indicate whether to use the alternative redirect URI.
  * @property bool $token_refresh_enable     The flag whether to support refresh tokens by IDPs.
  * @property bool $link_existing_users      The flag to indicate whether to link to existing WordPress-only accounts or greturn an error.
@@ -64,6 +66,7 @@
  * @property bool $create_if_does_not_exist The flag to indicate whether to create new users or not.
  * @property bool $redirect_user_back       The flag to indicate whether to redirect the user back to the page on which they started.
  * @property bool $redirect_on_logout       The flag to indicate whether to redirect to the login screen on session expiration.
+ * @property bool $backchannel_logout       The flag to enable back-channel logout requests from the IDP.
  * @property bool $enable_logging           The flag to enable/disable logging.
  * @property int  $log_limit                The maximum number of log entries to keep.
  */
@@ -109,10 +112,13 @@ class OpenID_Connect_Generic_Option_Settings {
 		'scope'                     => 'OIDC_CLIENT_SCOPE',
 		'create_if_does_not_exist'  => 'OIDC_CREATE_IF_DOES_NOT_EXIST',
 		'enforce_privacy'           => 'OIDC_ENFORCE_PRIVACY',
+		'password_login'            => 'OIDC_PASSWORD_LOGIN',
+		'password_login_roles'      => 'OIDC_PASSWORD_LOGIN_ROLES',
 		'link_existing_users'       => 'OIDC_LINK_EXISTING_USERS',
 		'link_unverified_users'     => 'OIDC_LINK_UNVERIFIED_USERS',
 		'enable_pkce'               => 'OIDC_ENABLE_PKCE',
 		'redirect_on_logout'        => 'OIDC_REDIRECT_ON_LOGOUT',
+		'backchannel_logout'        => 'OIDC_BACKCHANNEL_LOGOUT',
 		'redirect_user_back'        => 'OIDC_REDIRECT_USER_BACK',
 		'acr_values'                => 'OIDC_ACR_VALUES',
 		'enable_logging'            => 'OIDC_ENABLE_LOGGING',
@@ -139,7 +145,8 @@ class OpenID_Connect_Generic_Option_Settings {
 		}
 
 		if ( $granular_defaults ) {
-			$this->values = array_replace_recursive( $this->default_settings, $this->values );
+			// A saved list replaces its default list rather than being merged into it by position.
+			$this->values = array_replace( $this->default_settings, $this->values );
 		}
 	}
 

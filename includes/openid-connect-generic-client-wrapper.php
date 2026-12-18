@@ -50,6 +50,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	private $logged_out_user_id = 0;
 
 	/**
+	 * The session key for the identity provider's session ID (sid), used by back-channel logout.
+	 *
+	 * @var string
+	 */
+	const SESSION_ID_KEY = 'openid-connect-generic-sid';
+
+	/**
 	 * The client object instance.
 	 *
 	 * @var OpenID_Connect_Generic_Client
@@ -131,6 +138,12 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			 */
 			add_action( 'wp_ajax_openid-connect-authorize', array( $client_wrapper, 'authentication_request_callback' ) );
 			add_action( 'wp_ajax_nopriv_openid-connect-authorize', array( $client_wrapper, 'authentication_request_callback' ) );
+
+			// Back-channel logout requests sent server to server by the identity provider.
+			if ( $settings->backchannel_logout ) {
+				add_action( 'wp_ajax_openid-connect-backchannel-logout', array( $client_wrapper, 'backchannel_logout_request_callback' ) );
+				add_action( 'wp_ajax_nopriv_openid-connect-backchannel-logout', array( $client_wrapper, 'backchannel_logout_request_callback' ) );
+			}
 		}
 
 		add_action( 'login_init', array( $client_wrapper, 'handle_login_init' ), 1 );
@@ -852,6 +865,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return void
 	 */
 	public function login_user( $user, $token_response, $id_token_claim, $user_claim, $subject_identity ): void {
+		// Capture the time so that access token expiration can be calculated later.
+		$token_response['time'] = time();
+
 		// Store the tokens for future reference.
 		update_user_option( $user->ID, 'openid-connect-generic-last-token-response', $token_response );
 		update_user_option( $user->ID, 'openid-connect-generic-last-id-token-claim', $id_token_claim );
@@ -871,6 +887,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		// Save the refresh token in the session.
 		$this->save_refresh_token( $manager, $token, $token_response );
 
+		// Save the identity provider's session ID, so back-channel logout can end this session.
+		if ( ! empty( $id_token_claim['sid'] ) ) {
+			$session = $manager->get( $token );
+			$session[ self::SESSION_ID_KEY ] = $id_token_claim['sid'];
+			$manager->update( $token, $session );
+		}
+
 		// you did great, have a cookie!
 		wp_set_auth_cookie( $user->ID, $remember_me, '', $token );
 		do_action( 'wp_login', $user->user_login, $user );
@@ -888,6 +911,12 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			return;
 		}
 
+		// A refresh response may leave out the refresh token, in which case the
+		// current one stays valid (RFC 6749 section 6). Keep it.
+		if ( empty( $token_response['refresh_token'] ) ) {
+			return;
+		}
+
 		$session = $manager->get( $token );
 
 		$session[ self::COOKIE_TOKEN_REFRESH_KEY ] = array(
@@ -896,6 +925,213 @@ class OpenID_Connect_Generic_Client_Wrapper {
 
 		$manager->update( $token, $session );
 		return;
+	}
+
+	/**
+	 * Handle a back-channel logout request from the identity provider.
+	 *
+	 * Replies 200 when the logout token is valid and 400 when it isn't.
+	 *
+	 * @see https://openid.net/specs/openid-connect-backchannel-1_0.html#BCRequest
+	 *
+	 * @return void
+	 */
+	public function backchannel_logout_request_callback() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The logout token is a signed JWT, verified before use.
+		$logout_token = isset( $_POST['logout_token'] ) && is_string( $_POST['logout_token'] ) ? sanitize_text_field( wp_unslash( $_POST['logout_token'] ) ) : '';
+
+		list( $status, $body ) = $this->get_backchannel_logout_response( $logout_token );
+
+		nocache_headers();
+		wp_send_json( $body, $status );
+	}
+
+	/**
+	 * Process a back-channel logout token and build the response.
+	 *
+	 * Anyone can call the endpoint, so an invalid token gets a generic error;
+	 * the reason is only logged.
+	 *
+	 * @param string $logout_token The JWT logout token.
+	 *
+	 * @return array The HTTP status code and the JSON body.
+	 */
+	public function get_backchannel_logout_response( $logout_token ) {
+		$result = $this->backchannel_logout( $logout_token );
+
+		if ( is_wp_error( $result ) ) {
+			$this->logger->log( $result, 'backchannel-logout' );
+			return array(
+				400,
+				array(
+					'error'             => 'invalid_request',
+					'error_description' => __( 'The logout token is invalid.', 'daggerhart-openid-connect-generic' ),
+				),
+			);
+		}
+
+		return array( 200, array() );
+	}
+
+	/**
+	 * End the WordPress sessions named by a back-channel logout token.
+	 *
+	 * With a sid, only the matching sessions are ended, and a sid that matches no
+	 * session ends nothing: that session has already ended. With only a sub, all
+	 * of that user's sessions are ended.
+	 *
+	 * @param string $logout_token The JWT logout token.
+	 *
+	 * @return true|WP_Error True when the token is valid, WP_Error otherwise.
+	 */
+	public function backchannel_logout( $logout_token ) {
+		$claims = $this->client->validate_logout_token( $logout_token );
+		if ( is_wp_error( $claims ) ) {
+			return $claims;
+		}
+
+		// Reject a logout token that has already been used.
+		$replay_key = 'openid-connect-generic-logout-' . md5( $claims['jti'] );
+		if ( get_transient( $replay_key ) ) {
+			return new WP_Error( 'logout-token-replayed', __( 'Logout token has already been used.', 'daggerhart-openid-connect-generic' ) );
+		}
+		// Remember it for as long as it could still be accepted, which includes the allowed clock skew.
+		set_transient( $replay_key, 1, max( MINUTE_IN_SECONDS, intval( $claims['exp'] ?? 0 ) - time() + OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW ) );
+
+		$sid  = $claims['sid'] ?? '';
+		$user = ! empty( $claims['sub'] ) ? $this->get_user_by_identity( (string) $claims['sub'] ) : $this->get_user_by_session_id( $sid );
+
+		// A user who isn't on this site has nothing to log out of.
+		if ( ! $user ) {
+			return true;
+		}
+
+		$manager = WP_Session_Tokens::get_instance( $user->ID );
+		if ( ! $sid ) {
+			$manager->destroy_all();
+		} elseif ( $manager instanceof WP_User_Meta_Session_Tokens ) {
+			if ( ! $this->destroy_session_by_id( $user->ID, $sid ) ) {
+				return true;
+			}
+		} else {
+			// Sessions kept outside user meta can't be searched by sid, so end them all.
+			$manager->destroy_all();
+		}
+
+		$this->logger->log( "Back-channel logout for: {$user->user_login} (ID: {$user->ID})", 'backchannel-logout-success' );
+
+		/**
+		 * Fires after a back-channel logout has ended a user's sessions.
+		 *
+		 * @param WP_User $user   The user who was logged out.
+		 * @param array   $claims The logout token claims.
+		 */
+		do_action( 'openid-connect-generic-backchannel-logout', $user, $claims );
+
+		return true;
+	}
+
+	/**
+	 * Find the user with a session started by the given identity provider session ID.
+	 *
+	 * The text search can also match other session data, such as a user agent
+	 * containing the sid, so each candidate is checked for an exact match.
+	 *
+	 * @param string $sid The identity provider's session ID.
+	 *
+	 * @return false|WP_User
+	 */
+	private function get_user_by_session_id( $sid ) {
+		if ( empty( $sid ) ) {
+			return false;
+		}
+
+		$user_ids = get_users(
+			array(
+				'fields'     => 'ID',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only runs for logout tokens without a sub.
+				'meta_query' => array(
+					array(
+						'key'     => 'session_tokens',
+						'value'   => '"' . $sid . '"',
+						'compare' => 'LIKE',
+					),
+				),
+			)
+		);
+
+		foreach ( $user_ids as $user_id ) {
+			if ( $this->user_has_session_id( (int) $user_id, $sid ) ) {
+				return get_user_by( 'id', (int) $user_id );
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether one of the user's sessions was started by the given identity provider session ID.
+	 *
+	 * @param int    $user_id The user ID.
+	 * @param string $sid     The identity provider's session ID.
+	 *
+	 * @return bool
+	 */
+	private function user_has_session_id( $user_id, $sid ) {
+		$sessions = get_user_meta( $user_id, 'session_tokens', true );
+		if ( ! is_array( $sessions ) ) {
+			return false;
+		}
+
+		foreach ( $sessions as $session ) {
+			if ( is_array( $session ) && $this->session_has_id( $session, $sid ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether a session was started by the given identity provider session ID.
+	 *
+	 * Compared as strings, since the sid is stored as it came in the ID token.
+	 *
+	 * @param array  $session The session data.
+	 * @param string $sid     The identity provider's session ID.
+	 *
+	 * @return bool
+	 */
+	private function session_has_id( $session, $sid ) {
+		return isset( $session[ self::SESSION_ID_KEY ] ) && is_scalar( $session[ self::SESSION_ID_KEY ] ) && (string) $session[ self::SESSION_ID_KEY ] === $sid;
+	}
+
+	/**
+	 * End only the user's sessions that were started by the given identity provider session ID.
+	 *
+	 * @param int    $user_id The user ID.
+	 * @param string $sid     The identity provider's session ID.
+	 *
+	 * @return bool Whether a matching session was found and ended.
+	 */
+	private function destroy_session_by_id( $user_id, $sid ) {
+		$sessions = get_user_meta( $user_id, 'session_tokens', true );
+		if ( ! is_array( $sessions ) ) {
+			return false;
+		}
+
+		$remaining = array_filter(
+			$sessions,
+			function ( $session ) use ( $sid ) {
+				return ! is_array( $session ) || ! $this->session_has_id( $session, $sid );
+			}
+		);
+		if ( count( $remaining ) === count( $sessions ) ) {
+			return false;
+		}
+
+		update_user_meta( $user_id, 'session_tokens', $remaining );
+		return true;
 	}
 
 	/**
@@ -927,23 +1163,32 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			)
 		);
 
-		// If we found existing users, grab the first one returned.
+		// Return the first user whose stored identity is the same string.
+		foreach ( $user_query->get_results() as $user ) {
+			$stored_identities = array_merge(
+				get_user_meta( $user->ID, 'openid-connect-generic-subject-identity', false ),
+				get_user_meta( $user->ID, $wpdb->get_blog_prefix() . 'openid-connect-generic-subject-identity', false )
+			);
+			if ( in_array( strval( $subject_identity ), array_map( 'strval', $stored_identities ), true ) ) {
+				return $user;
+			}
+		}
+
 		if ( $user_query->get_total() > 0 ) {
-			$users = $user_query->get_results();
-			return $users[0];
+			$this->logger->log( 'No user has exactly this subject identity; users with a similar one were ignored.', __METHOD__ );
 		}
 
 		return false;
 	}
 
 	/**
-	 * Avoid user_login collisions by incrementing.
+	 * Get the user name the IDP provides, before it is sanitized.
 	 *
 	 * @param array $user_claim The IDP authenticated user claim data.
 	 *
-	 * @return string|WP_Error
+	 * @return mixed The claim value, or an empty string when there is none.
 	 */
-	private function get_username_from_claim( $user_claim ) {
+	private function get_desired_username_from_claim( $user_claim ) {
 
 		// @var string $desired_username
 		$desired_username = '';
@@ -962,6 +1207,20 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			$tmp = explode( '@', $user_claim['email'] );
 			$desired_username = $tmp[0];
 		}
+
+		return $desired_username;
+	}
+
+	/**
+	 * Avoid user_login collisions by incrementing.
+	 *
+	 * @param array $user_claim The IDP authenticated user claim data.
+	 *
+	 * @return string|WP_Error
+	 */
+	private function get_username_from_claim( $user_claim ) {
+
+		$desired_username = $this->get_desired_username_from_claim( $user_claim );
 		if ( empty( $desired_username ) ) {
 			// Nothing to build a name from.
 			return new WP_Error( 'no-username', __( 'No appropriate username found.', 'daggerhart-openid-connect-generic' ), $user_claim );
@@ -1124,7 +1383,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			foreach ( $matches[0] as $match ) {
 				$key = substr( $match[0], 1, -1 );
 				$string .= substr( $format, $i, $match[1] - $i );
-				if ( ! $this->get_claim( $key, $user_claim, $info ) ) {
+				$found = $this->get_claim( $key, $user_claim, $info );
+				// A multivalued claim, such as Azure AD B2C's "emails", gives its first value.
+				if ( $found && is_array( $info ) ) {
+					$info = array_is_list( $info ) ? reset( $info ) : null;
+					$found = is_string( $info );
+				}
+				if ( ! $found ) {
 					if ( $error_on_missing_key ) {
 						return new WP_Error(
 							'incomplete-user-claim',
@@ -1276,12 +1541,30 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		// Before trying to create the user, first check if a matching user exists.
 		if ( $this->settings->link_existing_users ) {
 			$uid = null;
+			$claimed_value = '';
+			$stored_value = '';
 			if ( $this->settings->identify_with_username ) {
 				$uid = username_exists( $username );
+				if ( ! empty( $uid ) ) {
+					// Compare the user name before it is sanitized, without any email domain.
+					$desired_username = $this->get_desired_username_from_claim( $user_claim );
+					$claimed_value = is_scalar( $desired_username ) ? explode( '@', (string) $desired_username )[0] : '';
+					$stored_value = get_userdata( $uid )->user_login;
+				}
 			} else {
 				$uid = email_exists( $email );
+				if ( ! empty( $uid ) ) {
+					$claimed_value = trim( $email );
+					$stored_value = get_userdata( $uid )->user_email;
+				}
 			}
 			if ( ! empty( $uid ) ) {
+				// The matched user must have this same value, ignoring ASCII letter case.
+				if ( $this->lowercase_ascii( $claimed_value ) !== $this->lowercase_ascii( $stored_value ) ) {
+					$this->logger->log( "Existing user ($uid) not linked: its stored value differs from the claim.", __METHOD__ );
+					return new WP_Error( 'link-user-mismatch', __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' ), $user_claim );
+				}
+
 				$can_link = $this->validate_existing_user_link( $uid, $subject_identity, $user_claim );
 				if ( is_wp_error( $can_link ) ) {
 					return $can_link;
@@ -1373,7 +1656,8 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * Check whether an existing WordPress user may be linked to the authenticated IDP identity.
 	 *
 	 * Matching by email requires the IDP to confirm the email is verified, unless the
-	 * site opts in to linking without verification. Matching by user name always
+	 * site opts in to linking without verification. The confirmation only counts for
+	 * the address in the email claim. Matching by user name always
 	 * requires that opt-in. A user already linked to a different IDP identity is
 	 * never linked to another one.
 	 *
@@ -1387,6 +1671,20 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		$email_verified = $this->get_email_verified_from_claim( $user_claim );
 		$by_username = ! empty( $this->settings->identify_with_username );
 		$error_message = __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' );
+
+		// email_verified is about the email claim, so it only counts when that is the linked address.
+		if ( ! $by_username && true === $email_verified ) {
+			$linked_email = $this->get_email_from_claim( $user_claim );
+			$claim_email = isset( $user_claim['email'] ) ? $user_claim['email'] : '';
+			if (
+				! is_string( $linked_email ) ||
+				! is_string( $claim_email ) ||
+				'' === trim( $claim_email ) ||
+				$this->lowercase_ascii( trim( $linked_email ) ) !== $this->lowercase_ascii( trim( $claim_email ) )
+			) {
+				$email_verified = null;
+			}
+		}
 
 		if ( ! $by_username && false === $email_verified ) {
 			return new WP_Error( 'link-email-not-verified', $error_message, $user_claim );
@@ -1402,6 +1700,19 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Lowercase the letters A to Z only.
+	 *
+	 * Used in place of strtolower(), which follows the locale before PHP 8.2.
+	 *
+	 * @param string $value The text to lowercase.
+	 *
+	 * @return string
+	 */
+	private function lowercase_ascii( $value ) {
+		return strtr( $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
 	}
 
 	/**
