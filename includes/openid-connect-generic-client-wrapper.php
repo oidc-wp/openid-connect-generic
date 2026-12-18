@@ -898,20 +898,37 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The logout token is a signed JWT, verified before use.
 		$logout_token = isset( $_POST['logout_token'] ) && is_string( $_POST['logout_token'] ) ? sanitize_text_field( wp_unslash( $_POST['logout_token'] ) ) : '';
 
-		$result = $this->backchannel_logout( $logout_token );
+		list( $status, $body ) = $this->get_backchannel_logout_response( $logout_token );
 
 		nocache_headers();
+		wp_send_json( $body, $status );
+	}
+
+	/**
+	 * Process a back-channel logout token and build the response.
+	 *
+	 * Anyone can call the endpoint, so an invalid token gets a generic error;
+	 * the reason is only logged.
+	 *
+	 * @param string $logout_token The JWT logout token.
+	 *
+	 * @return array The HTTP status code and the JSON body.
+	 */
+	public function get_backchannel_logout_response( $logout_token ) {
+		$result = $this->backchannel_logout( $logout_token );
+
 		if ( is_wp_error( $result ) ) {
 			$this->logger->log( $result, 'backchannel-logout' );
-			wp_send_json(
+			return array(
+				400,
 				array(
 					'error'             => 'invalid_request',
-					'error_description' => $result->get_error_message(),
+					'error_description' => __( 'The logout token is invalid.', 'daggerhart-openid-connect-generic' ),
 				),
-				400
 			);
 		}
-		wp_send_json( array(), 200 );
+
+		return array( 200, array() );
 	}
 
 	/**

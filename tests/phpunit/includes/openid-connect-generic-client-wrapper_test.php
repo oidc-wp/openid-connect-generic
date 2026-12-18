@@ -1755,4 +1755,26 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$timeout = (int) get_option( '_transient_timeout_openid-connect-generic-logout-' . md5( 'jti-skew' ) );
 		$this->assertGreaterThanOrEqual( time() + 300 + OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW - 5, $timeout );
 	}
+
+	/**
+	 * Test that a valid logout token gets a 200 response, and an invalid one a 400 without details.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_callback_responses() {
+		list( $status, $body ) = $this->create_backchannel_wrapper(
+			array(
+				'jti' => 'jti-callback',
+				'exp' => time() + 300,
+				'sub' => 'nobody-here',
+			)
+		)->get_backchannel_logout_response( 'token' );
+		$this->assertSame( 200, $status );
+		$this->assertSame( array(), $body );
+
+		list( $status, $body ) = $this->create_backchannel_wrapper( new WP_Error( 'jwks-keys-expired', 'Internal detail.' ) )->get_backchannel_logout_response( 'token' );
+		$this->assertSame( 400, $status );
+		$this->assertSame( 'invalid_request', $body['error'] );
+		$this->assertStringNotContainsString( 'Internal detail', wp_json_encode( $body ) );
+	}
 }
