@@ -475,6 +475,8 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	public function unusable_jwk_provider() {
 		return array(
 			'unsupported curve' => array( 'p521', 'unsupported key type or curve' ),
+			'unsupported curve without alg' => array( 'p521-no-alg', 'unsupported key type or curve' ),
+			'symmetric key without alg' => array( 'oct-no-alg', 'unsupported key type or curve' ),
 			'encryption key' => array( 'enc', 'not a signature key' ),
 		);
 	}
@@ -482,7 +484,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	/**
 	 * Build an unusable JWK.
 	 *
-	 * @param string $type p521 or enc.
+	 * @param string $type p521, p521-no-alg, oct-no-alg or enc.
 	 * @param string $kid  The key ID.
 	 *
 	 * @return array The JWK.
@@ -490,6 +492,20 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	private function create_unusable_jwk( $type, $kid ) {
 		if ( 'p521' === $type ) {
 			return $this->create_p521_jwk( $kid );
+		}
+
+		if ( 'p521-no-alg' === $type ) {
+			$jwk = $this->create_p521_jwk( $kid );
+			unset( $jwk['alg'] );
+			return $jwk;
+		}
+
+		if ( 'oct-no-alg' === $type ) {
+			return array(
+				'kty' => 'oct',
+				'kid' => $kid,
+				'k' => 'c2VjcmV0',
+			);
 		}
 
 		$jwk = $this->create_jwks()['keys'][0];

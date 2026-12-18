@@ -801,6 +801,12 @@ class OpenID_Connect_Generic_JWT_Validator {
 				continue;
 			}
 
+			// Keys of a supported type got an algorithm in enrich_jwks_with_alg().
+			if ( ! isset( $jwk['alg'] ) ) {
+				$skipped[ $kid ] = 'unsupported key type or curve';
+				continue;
+			}
+
 			try {
 				$key = JWK::parseKey( $jwk );
 			} catch ( Throwable $e ) {
@@ -860,7 +866,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 	private function check_token_key_was_not_skipped( $token_kid, $keys, $skipped_keys ) {
 		if ( is_string( $token_kid ) && ! isset( $keys[ $token_kid ] ) && isset( $skipped_keys[ $token_kid ] ) ) {
 			throw new UnexpectedValueException(
-				sprintf( 'the ID token is signed with key "%s", which can\'t be used: %s', esc_html( $token_kid ), esc_html( $skipped_keys[ $token_kid ] ) )
+				sprintf( 'the token is signed with key "%s", which can\'t be used: %s', esc_html( $token_kid ), esc_html( $skipped_keys[ $token_kid ] ) )
 			);
 		}
 	}
