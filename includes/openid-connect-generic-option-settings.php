@@ -46,7 +46,7 @@
  * @property bool   $no_sslverify           The flag to enable/disable SSL verification during authorization.
  * @property int    $http_request_timeout   The timeout for requests made to the IDP. Default value is 5.
  * @property bool   $allow_internal_idp     The flag to allow HTTP requests to internal/private network endpoints. Default is false.
- * @property string $identity_key           The key in the user claim array to find the user's identification data.
+ * @property string $identity_key           The claim used for the WordPress username of new users (the Username Key setting).
  * @property string $nickname_key           The key in the user claim array to find the user's nickname.
  * @property string $email_format           The key(s) in the user claim array to formulate the user's email address.
  * @property string $displayname_format     The key(s) in the user claim array to formulate the user's display name.
@@ -108,6 +108,8 @@ class OpenID_Connect_Generic_Option_Settings {
 		'endpoint_jwks'             => 'OIDC_ENDPOINT_JWKS_URL',
 		'issuer'                    => 'OIDC_ISSUER',
 		'login_type'                => 'OIDC_LOGIN_TYPE',
+		'login_button_text'         => 'OIDC_LOGIN_BUTTON_TEXT',
+		'login_button_icon'         => 'OIDC_LOGIN_BUTTON_ICON',
 		'woocommerce_login'         => 'OIDC_WOOCOMMERCE_LOGIN',
 		'scope'                     => 'OIDC_CLIENT_SCOPE',
 		'create_if_does_not_exist'  => 'OIDC_CREATE_IF_DOES_NOT_EXIST',
@@ -123,6 +125,18 @@ class OpenID_Connect_Generic_Option_Settings {
 		'acr_values'                => 'OIDC_ACR_VALUES',
 		'enable_logging'            => 'OIDC_ENABLE_LOGGING',
 		'log_limit'                 => 'OIDC_LOG_LIMIT',
+		'alternate_redirect_uri'    => 'OIDC_ALTERNATE_REDIRECT_URI',
+		'identity_key'              => 'OIDC_IDENTITY_KEY',
+		'identify_with_username'    => 'OIDC_IDENTIFY_WITH_USERNAME',
+		'email_format'              => 'OIDC_EMAIL_FORMAT',
+		'nickname_key'              => 'OIDC_NICKNAME_KEY',
+		'displayname_format'        => 'OIDC_DISPLAYNAME_FORMAT',
+		'jwks_cache_ttl'            => 'OIDC_JWKS_CACHE_TTL',
+		'http_request_timeout'      => 'OIDC_HTTP_REQUEST_TIMEOUT',
+		'state_time_limit'          => 'OIDC_STATE_TIME_LIMIT',
+		'token_refresh_enable'      => 'OIDC_ENABLE_REFRESH_TOKEN',
+		// Disable SSL Verify and Allow Internal IDP have no constant on purpose: they turn off security
+		// checks, so they're only changed on the settings page, where admins can see them.
 	);
 
 	/**
@@ -139,8 +153,8 @@ class OpenID_Connect_Generic_Option_Settings {
 
 		// For each defined environment variable/constant be sure the settings key is set.
 		foreach ( $this->environment_settings as $key => $constant ) {
-			if ( defined( $constant ) ) {
-				$this->__set( $key, constant( $constant ) );
+			if ( $this->is_constant_defined( $constant ) ) {
+				$this->__set( $key, $this->get_constant_value( $constant ) );
 			}
 		}
 
@@ -216,19 +230,92 @@ class OpenID_Connect_Generic_Option_Settings {
 	}
 
 	/**
+	 * Get every setting that a constant can set, whether or not the constant is defined.
+	 *
+	 * @return array<string,string> Setting key => constant name.
+	 */
+	public function get_constants() {
+		return $this->environment_settings;
+	}
+
+	/**
+	 * Get the constant that sets a setting, if that constant is defined.
+	 *
+	 * @param string $key The setting key.
+	 *
+	 * @return string|null The constant's name, or null if no defined constant sets it.
+	 */
+	public function get_constant( $key ) {
+		if ( isset( $this->environment_settings[ $key ] ) && $this->is_constant_defined( $this->environment_settings[ $key ] ) ) {
+			return $this->environment_settings[ $key ];
+		}
+		return null;
+	}
+
+	/**
+	 * Get the settings as stored in the database, without constants or defaults.
+	 *
+	 * @return array<mixed>
+	 */
+	public function get_stored_values() {
+		return (array) get_option( $this->get_option_name(), array() );
+	}
+
+	/**
+	 * Keep the stored value of each setting a constant sets, in place of the constant's value.
+	 *
+	 * The constant's value is never written to the database, and the stored value isn't cleared,
+	 * so it's still there if the constant is removed.
+	 *
+	 * @param array<mixed> $values The settings to save.
+	 *
+	 * @return array<mixed>
+	 */
+	public function keep_stored_values_for_constants( $values ) {
+		$stored = $this->get_stored_values();
+
+		foreach ( array_keys( $this->environment_settings ) as $key ) {
+			if ( null === $this->get_constant( $key ) ) {
+				continue;
+			}
+			if ( array_key_exists( $key, $stored ) ) {
+				$values[ $key ] = $stored[ $key ];
+			} else {
+				unset( $values[ $key ] );
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * Whether a constant is defined.
+	 *
+	 * @param string $constant The constant's name.
+	 *
+	 * @return bool
+	 */
+	protected function is_constant_defined( $constant ) {
+		return defined( $constant );
+	}
+
+	/**
+	 * Get a constant's value.
+	 *
+	 * @param string $constant The constant's name.
+	 *
+	 * @return mixed
+	 */
+	protected function get_constant_value( $constant ) {
+		return constant( $constant );
+	}
+
+	/**
 	 * Save the plugin options to the WordPress options table.
 	 *
 	 * @return void
 	 */
 	public function save() {
-
-		// For each defined environment variable/constant be sure it isn't saved to the database.
-		foreach ( $this->environment_settings as $key => $constant ) {
-			if ( defined( $constant ) ) {
-				$this->__unset( $key );
-			}
-		}
-
-		update_option( $this->get_option_name(), $this->values );
+		update_option( $this->get_option_name(), $this->keep_stored_values_for_constants( $this->values ) );
 	}
 }
