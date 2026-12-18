@@ -134,6 +134,122 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A token response without a refresh token keeps the stored one, and a new one replaces it.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 * @dataProvider refresh_token_response_provider
+	 *
+	 * @param array  $token_response The token response from the refresh request.
+	 * @param string $expected       The refresh token expected in the session afterwards.
+	 */
+	public function test_save_refresh_token_after_refresh( $token_response, $expected ) {
+		$token = $this->manager->create( time() + DAY_IN_SECONDS );
+		$this->client_wrapper->save_refresh_token(
+			$this->manager,
+			$token,
+			array(
+				'access_token'  => 'first-access-token',
+				'refresh_token' => 'first-refresh-token',
+			)
+		);
+
+		$this->client_wrapper->save_refresh_token( $this->manager, $token, $token_response );
+		$session = $this->manager->get( $token );
+
+		$this->assertSame( $expected, $session[ $this->client_wrapper::COOKIE_TOKEN_REFRESH_KEY ]['refresh_token'] );
+
+		$this->manager->destroy( $token );
+	}
+
+	/**
+	 * Data provider for refresh token responses.
+	 *
+	 * @return array Token responses and the refresh token expected in the session.
+	 */
+	public function refresh_token_response_provider() {
+		return array(
+			'no_refresh_token'    => array( array( 'access_token' => 'second-access-token' ), 'first-refresh-token' ),
+			'empty_refresh_token' => array(
+				array(
+					'access_token'  => 'second-access-token',
+					'refresh_token' => '',
+				),
+				'first-refresh-token',
+			),
+			'new_refresh_token'   => array(
+				array(
+					'access_token'  => 'second-access-token',
+					'refresh_token' => 'second-refresh-token',
+				),
+				'second-refresh-token',
+			),
+		);
+	}
+
+	/**
+	 * A refresh whose response has no refresh token keeps the stored one for the next refresh.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 */
+	public function test_ensure_tokens_still_fresh_keeps_refresh_token_when_none_returned() {
+		$user = $this->factory()->user->create_and_get();
+		wp_set_current_user( $user->ID );
+
+		$manager = WP_Session_Tokens::get_instance( $user->ID );
+		$session_token = $manager->create( time() + DAY_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user->ID, time() + DAY_IN_SECONDS, 'logged_in', $session_token );
+
+		$session = $manager->get( $session_token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ] = array(
+			'refresh_token' => 'long_lived_refresh_token',
+		);
+		$manager->update( $session_token, $session );
+
+		update_user_option(
+			$user->ID,
+			'openid-connect-generic-last-token-response',
+			array(
+				'access_token' => 'expired_token',
+				'expires_in'   => 3600,
+				'time'         => time() - 7200,
+			)
+		);
+
+		// The IDP returns a new access token without a new refresh token.
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->expects( $this->once() )
+			->method( 'request_new_tokens' )
+			->with( 'long_lived_refresh_token' )
+			->willReturn( array( 'body' => '' ) );
+		$client->method( 'get_token_response' )
+			->willReturn(
+				array(
+					'access_token' => 'new_token',
+					'expires_in'   => 3600,
+				)
+			);
+
+		$settings = new OpenID_Connect_Generic_Option_Settings( array( 'token_refresh_enable' => 1 ) );
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger );
+
+		$client_wrapper->ensure_tokens_still_fresh();
+
+		$session = $manager->get( $session_token );
+		$this->assertSame(
+			'long_lived_refresh_token',
+			$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ]['refresh_token'],
+			'The stored refresh token should be kept for the next refresh'
+		);
+
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( 0 );
+		$manager->destroy_all();
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh is hooked to init when token refresh is enabled.
 	 *
 	 * This test would have caught the bug where the method existed but was never hooked.
@@ -570,6 +686,62 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Claim values used in Email Formatting and Display Name Formatting.
+	 *
+	 * @return array<string, array{0: mixed, 1: string|null}>
+	 */
+	public function formatted_claim_value_provider(): array {
+		return array(
+			'string' => array( 'b2c@example.com', 'b2c@example.com' ),
+			'list' => array( array( 'b2c@example.com', 'other@example.com' ), 'b2c@example.com' ),
+			'empty list' => array( array(), null ),
+			'list of lists' => array( array( array( 'b2c@example.com' ) ), null ),
+			'object' => array( array( 'primary' => 'b2c@example.com' ), null ),
+		);
+	}
+
+	/**
+	 * A list claim, such as Azure AD B2C's "emails", formats as its first value; other arrays count as missing.
+	 *
+	 * @dataProvider formatted_claim_value_provider
+	 * @group ClientWrapperTests
+	 *
+	 * @param mixed       $claim_value The value of the claim used in both formats.
+	 * @param string|null $expected    The expected email and display name, or null for an incomplete claim.
+	 */
+	public function test_create_new_user_formats_list_claim_as_first_value( $claim_value, ?string $expected ) {
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'create_if_does_not_exist' => true,
+				'identity_key'             => 'preferred_username',
+				'nickname_key'             => 'preferred_username',
+				'email_format'             => '{emails}',
+				'displayname_format'       => '{emails}',
+			)
+		);
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			$settings,
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+		$user_claim = array(
+			'emails'             => $claim_value,
+			'preferred_username' => 'b2c-user',
+		);
+
+		$result = $client_wrapper->create_new_user( 'b2c-subject', $user_claim );
+
+		if ( null === $expected ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 'incomplete-user-claim', $result->get_error_code() );
+		} else {
+			$this->assertInstanceOf( WP_User::class, $result );
+			$this->assertSame( $expected, $result->user_email );
+			$this->assertSame( $expected, $result->display_name );
+		}
+	}
+
+	/**
 	 * Test that update_existing_user stores subject identity as global user option.
 	 *
 	 * @group ClientWrapperTests
@@ -941,6 +1113,28 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			$this->assertSame( $expected_error, $result->get_error_code() );
 			$this->assertFalse( get_user_option( 'openid-connect-generic-subject-identity', $user_id ) );
 		}
+	}
+
+	/**
+	 * A true email_verified doesn't cover an address taken from a list claim, so linking by it requires the opt-in.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_link_existing_user_by_list_claim_email_requires_opt_in() {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'linked@example.com' ) );
+		$user_claim = array(
+			'emails'             => array( 'linked@example.com', 'other@example.com' ),
+			'email_verified'     => true,
+			'preferred_username' => 'linked',
+		);
+
+		$refused = $this->create_linking_client_wrapper( false, false, '{emails}' )->create_new_user( 'new-subject', $user_claim );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'link-requires-verified-email', $refused->get_error_code() );
+
+		$linked = $this->create_linking_client_wrapper( true, false, '{emails}' )->create_new_user( 'new-subject', $user_claim );
+		$this->assertInstanceOf( WP_User::class, $linked );
+		$this->assertSame( $user_id, $linked->ID );
 	}
 
 	/**

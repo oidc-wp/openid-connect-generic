@@ -71,15 +71,29 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Number of requests to the mocked JWKS URI.
+	 *
+	 * @var int
+	 */
+	private $jwks_requests = 0;
+
+	/**
+	 * The pre_http_request filter mocking the JWKS URI.
+	 *
+	 * @var callable|null
+	 */
+	private $jwks_mock = null;
+
+	/**
 	 * Clean up after each test.
 	 */
 	public function tearDown(): void {
 		parent::tearDown();
 
-		// Clean up transients that might have been set.
+		// Clean up stored JWKS that might have been set.
 		global $wpdb;
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_openid_connect_jwks_%'" );
-		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_openid_connect_jwks_%'" );
+		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'openid_connect_generic_jwks_%'" );
+		wp_cache_flush();
 	}
 
 	/**
@@ -99,10 +113,11 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	 * Helper method to create a JWKS array from the public key.
 	 *
 	 * @param bool $include_alg Whether to include the "alg" parameter.
+	 * @param bool $include_kid Whether to include the "kid" parameter.
 	 *
 	 * @return array The JWKS array.
 	 */
-	private function create_jwks( $include_alg = true ) {
+	private function create_jwks( $include_alg = true, $include_kid = true ) {
 		$key_details = openssl_pkey_get_details( $this->public_key );
 
 		$jwk = array(
@@ -116,6 +131,11 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		// Conditionally include the "alg" parameter.
 		if ( $include_alg ) {
 			$jwk['alg'] = 'RS256';
+		}
+
+		// Conditionally leave out the "kid" parameter.
+		if ( ! $include_kid ) {
+			unset( $jwk['kid'] );
 		}
 
 		return array(
@@ -133,17 +153,76 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	 * @return OpenID_Connect_Generic_JWT_Validator
 	 */
 	private function create_validator_with_mocked_jwks( $jwks, $jwks_uri = 'https://example.com/jwks', $issuer = 'https://example.com' ) {
-		// Mock the JWKS fetch by setting a transient.
-		$cache_key = 'openid_connect_jwks_' . md5( $jwks_uri );
-		set_transient( $cache_key, $jwks, 3600 );
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $jwks ) ) );
 
+		return $this->create_validator( $jwks_uri, $issuer );
+	}
+
+	/**
+	 * Helper method to create a validator.
+	 *
+	 * @param string $jwks_uri  The JWKS URI.
+	 * @param string $issuer    The expected issuer.
+	 * @param int    $cache_ttl The JWKS cache TTL.
+	 *
+	 * @return OpenID_Connect_Generic_JWT_Validator
+	 */
+	private function create_validator( $jwks_uri = 'https://example.com/jwks', $issuer = 'https://example.com', $cache_ttl = 3600 ) {
 		return new OpenID_Connect_Generic_JWT_Validator(
 			$jwks_uri,
 			'test-client-id',
 			$issuer,
-			3600,
+			$cache_ttl,
 			false,
 			$this->logger
+		);
+	}
+
+	/**
+	 * Answer requests to the JWKS URI with the given responses, in order. The last one repeats.
+	 *
+	 * Each request is counted in $this->jwks_requests.
+	 *
+	 * @param string $jwks_uri  The JWKS URI.
+	 * @param array  $responses HTTP response arrays or WP_Error objects.
+	 *
+	 * @return void
+	 */
+	private function mock_jwks_responses( $jwks_uri, $responses ) {
+		$this->jwks_requests = 0;
+		// Replace an earlier mock instead of stacking a second one.
+		if ( null !== $this->jwks_mock ) {
+			remove_filter( 'pre_http_request', $this->jwks_mock, 10 );
+		}
+		$this->jwks_mock = function ( $preempt, $args, $url ) use ( $jwks_uri, $responses ) {
+				if ( $url !== $jwks_uri ) {
+					return $preempt;
+				}
+				$response = $responses[ min( $this->jwks_requests, count( $responses ) - 1 ) ];
+				++$this->jwks_requests;
+				return $response;
+		};
+		add_filter( 'pre_http_request', $this->jwks_mock, 10, 3 );
+	}
+
+	/**
+	 * Build an HTTP response array.
+	 *
+	 * @param array|string $body    The JWKS array, or a raw body.
+	 * @param int          $code    The status code.
+	 * @param array        $headers The response headers.
+	 *
+	 * @return array
+	 */
+	private function jwks_response( $body, $code = 200, $headers = array() ) {
+		return array(
+			'headers'  => new WpOrg\Requests\Utility\CaseInsensitiveDictionary( $headers ),
+			'body'     => is_array( $body ) ? wp_json_encode( $body ) : $body,
+			'response' => array(
+				'code'    => $code,
+				'message' => '',
+			),
+			'cookies'  => array(),
 		);
 	}
 
@@ -203,6 +282,846 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$this->assertIsArray( $result );
 		$this->assertEquals( 'user123', $result['sub'] );
 		$this->assertEquals( 'test-client-id', $result['aud'] );
+	}
+
+	/**
+	 * Test that a token without "kid" validates against a JWKS with a single key without "kid".
+	 */
+	public function test_jwt_validation_without_kid_with_single_key() {
+		$now = time();
+		$payload = array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+
+		$id_token = $this->create_jwt_token( $payload, 'RS256', null );
+		$jwks = $this->create_jwks( true, false );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $id_token );
+
+		if ( is_wp_error( $result ) ) {
+			$this->fail( 'Validation should succeed without kid and a single key. Error: ' . $result->get_error_message() );
+		}
+
+		$this->assertSame( 'user123', $result['sub'] );
+	}
+
+	/**
+	 * Test that a token without "kid" validates against a JWKS with a single key that has a "kid".
+	 */
+	public function test_jwt_validation_without_kid_in_token_with_single_key() {
+		$now = time();
+		$payload = array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+
+		$id_token = $this->create_jwt_token( $payload, 'RS256', null );
+		$jwks = $this->create_jwks( false );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $id_token );
+
+		if ( is_wp_error( $result ) ) {
+			$this->fail( 'Validation should succeed without kid in the token and a single key. Error: ' . $result->get_error_message() );
+		}
+
+		$this->assertSame( 'user123', $result['sub'] );
+	}
+
+	/**
+	 * Test that a token without "kid" signed by another key fails against a JWKS with a single key.
+	 */
+	public function test_jwt_validation_without_kid_fails_with_wrong_signature() {
+		$now = time();
+		$payload = array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+
+		$other_key = openssl_pkey_new(
+			array(
+				'private_key_bits' => 2048,
+				'private_key_type' => OPENSSL_KEYTYPE_RSA,
+			)
+		);
+		$id_token = JWT::encode( $payload, $other_key, 'RS256' );
+		$jwks = $this->create_jwks( true, false );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $id_token );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Should fail with a signature from another key' );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+	}
+
+	/**
+	 * Test that a token without "kid" fails against a JWKS with more than one key.
+	 */
+	public function test_jwt_validation_without_kid_fails_with_multiple_keys() {
+		$now = time();
+		$payload = array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+
+		$id_token = $this->create_jwt_token( $payload, 'RS256', null );
+		$jwks = $this->create_jwks( true );
+		$jwks['keys'][] = array_merge( $jwks['keys'][0], array( 'kid' => 'other-key-id' ) );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $id_token );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Should fail without kid when the JWKS has more than one key' );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+	}
+
+	/**
+	 * Build a claims payload that passes claim validation.
+	 *
+	 * @return array The JWT payload.
+	 */
+	private function create_valid_payload() {
+		$now = time();
+		return array(
+			'iss' => 'https://example.com',
+			'sub' => 'user123',
+			'aud' => 'test-client-id',
+			'exp' => $now + 3600,
+			'iat' => $now,
+		);
+	}
+
+	/**
+	 * A JWK with a curve the JWT library doesn't support.
+	 *
+	 * @param string $kid The key ID.
+	 *
+	 * @return array The JWK.
+	 */
+	private function create_p521_jwk( $kid ) {
+		return array(
+			'kty' => 'EC',
+			'crv' => 'P-521',
+			'alg' => 'ES512',
+			'use' => 'sig',
+			'kid' => $kid,
+			'x' => 'AHKZLLOsCOzz5cY97ewNUajB957y-C-U88c3v13nmGZx6sYl_oJXu9A5RkTKqjqvjyekWF-7ytDyRXYgCF5cj0Kt',
+			'y' => 'AdymlHvOiLxXkEhayXQnNCvDX4h9htZaCJN34kfmC6pV5OhQHiraVySsUdaQkAgDPrwQrJmbnX9cwlGfP-HqHZR1',
+		);
+	}
+
+	/**
+	 * Unusable keys elsewhere in the JWKS don't stop the token's own key from verifying it.
+	 *
+	 * @dataProvider unusable_jwk_provider
+	 *
+	 * @param string $unusable_key Which unusable key to add to the JWKS.
+	 */
+	public function test_jwt_validation_skips_unusable_keys( $unusable_key ) {
+		$jwks = $this->create_jwks();
+		$jwks['keys'][] = $this->create_unusable_jwk( $unusable_key, 'other-key-id' );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		if ( is_wp_error( $result ) ) {
+			$this->fail( 'Validation should skip the unusable key. Error: ' . $result->get_error_message() );
+		}
+
+		$this->assertSame( 'user123', $result['sub'] );
+	}
+
+	/**
+	 * A token signed with an unusable key fails with the reason.
+	 *
+	 * @dataProvider unusable_jwk_provider
+	 *
+	 * @param string $unusable_key    Which unusable key the token's "kid" names.
+	 * @param string $expected_reason Text expected in the error message.
+	 */
+	public function test_jwt_validation_reports_unusable_token_key( $unusable_key, $expected_reason ) {
+		$jwks = $this->create_jwks();
+		$jwks['keys'][] = $this->create_unusable_jwk( $unusable_key, 'unusable-key-id' );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', 'unusable-key-id' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+		$this->assertStringContainsString( 'unusable-key-id', $result->get_error_message() );
+		$this->assertStringContainsString( $expected_reason, $result->get_error_message() );
+	}
+
+	/**
+	 * Unusable keys and the reason reported for each.
+	 *
+	 * @return array Key names and expected reasons.
+	 */
+	public function unusable_jwk_provider() {
+		return array(
+			'unsupported curve' => array( 'p521', 'unsupported key type or curve' ),
+			'encryption key' => array( 'enc', 'not a signature key' ),
+		);
+	}
+
+	/**
+	 * Build an unusable JWK.
+	 *
+	 * @param string $type p521 or enc.
+	 * @param string $kid  The key ID.
+	 *
+	 * @return array The JWK.
+	 */
+	private function create_unusable_jwk( $type, $kid ) {
+		if ( 'p521' === $type ) {
+			return $this->create_p521_jwk( $kid );
+		}
+
+		$jwk = $this->create_jwks()['keys'][0];
+		$jwk['use'] = 'enc';
+		$jwk['kid'] = $kid;
+		return $jwk;
+	}
+
+	/**
+	 * A token without "kid" verifies when the JWKS has one signature key and only unusable keys besides.
+	 */
+	public function test_jwt_validation_without_kid_with_one_usable_key() {
+		$jwks = $this->create_jwks();
+		$jwks['keys'][] = $this->create_p521_jwk( 'p521-key-id' );
+		$jwks['keys'][] = $this->create_unusable_jwk( 'enc', 'enc-key-id' );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', null ) );
+
+		if ( is_wp_error( $result ) ) {
+			$this->fail( 'Validation should use the only usable key. Error: ' . $result->get_error_message() );
+		}
+
+		$this->assertSame( 'user123', $result['sub'] );
+	}
+
+	/**
+	 * A JWKS without any usable key counts as a failed fetch.
+	 */
+	public function test_jwt_validation_fails_without_usable_keys() {
+		$jwks = array( 'keys' => array( $this->create_p521_jwk( 'test-key-id' ) ) );
+
+		$validator = $this->create_validator_with_mocked_jwks( $jwks );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'jwks-invalid-format', $result->get_error_code() );
+		$this->assertSame( 1, $this->get_stored_jwks_state()['failures'] );
+	}
+
+	/**
+	 * A response without usable keys doesn't replace the last good keys.
+	 *
+	 * @dataProvider unusable_jwks_body_provider
+	 *
+	 * @param array|string $body The response body.
+	 */
+	public function test_jwks_unusable_response_keeps_last_good_keys( $body ) {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $this->create_jwks() ), $this->jwks_response( $body ) ) );
+		$validator = $this->create_validator( $jwks_uri );
+
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->expire_stored_jwks();
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertSame( 2, $this->jwks_requests );
+		$this->assertIsArray( $result, 'The last good keys should still verify the token' );
+		$state = $this->get_stored_jwks_state();
+		$this->assertSame( 'test-key-id', $state['jwks']['keys'][0]['kid'] );
+		$this->assertSame( 1, $state['failures'] );
+	}
+
+	/**
+	 * JWKS responses without a usable key.
+	 *
+	 * @return array
+	 */
+	public function unusable_jwks_body_provider() {
+		return array(
+			'empty keys' => array( array( 'keys' => array() ) ),
+			'null keys' => array( array( 'keys' => null ) ),
+			'string keys' => array( array( 'keys' => 'x' ) ),
+			'encryption keys only' => array(
+				array(
+					'keys' => array(
+						array(
+							'kty' => 'RSA',
+							'use' => 'enc',
+							'kid' => 'enc',
+							'n' => 'x',
+							'e' => 'AQAB',
+						),
+					),
+				),
+			),
+			'not JSON' => array( '<html>Maintenance</html>' ),
+			'string entry' => array( array( 'keys' => array( 'x' ) ) ),
+			'number entry' => array( array( 'keys' => array( 5 ) ) ),
+			'RSA modulus as an array' => array(
+				array(
+					'keys' => array(
+						array(
+							'kty' => 'RSA',
+							'kid' => 'odd',
+							'n' => array( 'a' ),
+							'e' => 'AQAB',
+						),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Get the stored JWKS state.
+	 *
+	 * @param string $jwks_uri The JWKS URI.
+	 *
+	 * @return array
+	 */
+	private function get_stored_jwks_state( $jwks_uri = 'https://example.com/jwks' ) {
+		return get_option( 'openid_connect_generic_jwks_' . md5( $jwks_uri ) );
+	}
+
+	/**
+	 * Make the stored JWKS expired.
+	 *
+	 * @param string $jwks_uri The JWKS URI.
+	 *
+	 * @return void
+	 */
+	private function expire_stored_jwks( $jwks_uri = 'https://example.com/jwks' ) {
+		$state = $this->get_stored_jwks_state( $jwks_uri );
+		$state['expires'] = time() - 1;
+		update_option( 'openid_connect_generic_jwks_' . md5( $jwks_uri ), $state, false );
+	}
+
+	/**
+	 * The JWKS is fetched once while the cache is fresh.
+	 */
+	public function test_jwks_is_cached() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+
+		$this->assertSame( 1, $this->jwks_requests );
+	}
+
+	/**
+	 * The response's Cache-Control max-age, within bounds, wins over the cache TTL setting.
+	 *
+	 * @dataProvider max_age_provider
+	 *
+	 * @param string $cache_control    The Cache-Control header.
+	 * @param int    $expected_seconds The expected cache lifetime.
+	 */
+	public function test_jwks_cache_honors_max_age( $cache_control, $expected_seconds ) {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $this->create_jwks(), 200, array( 'Cache-Control' => $cache_control ) ) ) );
+		$validator = $this->create_validator( $jwks_uri );
+
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+
+		$this->assertSame( 1, $this->jwks_requests );
+		$this->assertEqualsWithDelta( time() + $expected_seconds, $this->get_stored_jwks_state()['expires'], 5 );
+	}
+
+	/**
+	 * Cache-Control headers and the cache lifetime they set.
+	 *
+	 * @return array
+	 */
+	public function max_age_provider() {
+		return array(
+			'max-age within bounds' => array( 'public, max-age=7200, must-revalidate', 7200 ),
+			'max-age=0 raised to the minimum' => array( 'max-age=0', OpenID_Connect_Generic_JWT_Validator::REFRESH_MIN_INTERVAL ),
+			'huge max-age capped' => array( 'max-age=99999999999999999999', OpenID_Connect_Generic_JWT_Validator::REFRESH_MAX_INTERVAL ),
+			'no max-age uses the setting' => array( 'no-cache', 3600 ),
+		);
+	}
+
+	/**
+	 * A cache TTL of 0 or less without max-age never expires.
+	 */
+	public function test_jwks_cache_ttl_zero_never_expires() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $this->create_jwks() ) ) );
+		$validator = $this->create_validator( $jwks_uri, 'https://example.com', 0 );
+
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+
+		$this->assertSame( 1, $this->jwks_requests );
+		$this->assertSame( 0, $this->get_stored_jwks_state()['expires'] );
+	}
+
+	/**
+	 * When a refresh fails, the last keys fetched successfully are still used.
+	 */
+	public function test_jwks_keeps_last_good_keys_when_refresh_fails() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses(
+			$jwks_uri,
+			array(
+				$this->jwks_response( $this->create_jwks() ),
+				$this->jwks_response( 'Forbidden', 403 ),
+			)
+		);
+		$validator = $this->create_validator( $jwks_uri );
+
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->expire_stored_jwks();
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertSame( 2, $this->jwks_requests );
+		$this->assertIsArray( $result, 'The last good keys should still verify the token' );
+
+		// During the backoff, the cached keys keep working without new requests.
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * A transport error counts as a failed fetch.
+	 */
+	public function test_jwks_transport_error_backs_off() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( new WP_Error( 'http_request_failed', 'cURL error 28: timed out' ) ) );
+
+		$result = $this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertSame( 'jwks-fetch-failed', $result->get_error_code() );
+		$this->assertEqualsWithDelta( time() + OpenID_Connect_Generic_JWT_Validator::NO_KEYS_RETRY_DELAY, $this->get_stored_jwks_state()['retry_at'], 5 );
+	}
+
+	/**
+	 * During the backoff without keys, a login logs when the next fetch is due.
+	 */
+	public function test_jwks_backoff_logs_next_retry() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Forbidden', 403 ) ) );
+		$logged = array();
+		$this->logger->method( 'log' )->willReturnCallback(
+			function ( $data ) use ( &$logged ) {
+				$logged[] = $data;
+				return true;
+			}
+		);
+		$validator = $this->create_validator( $jwks_uri );
+
+		$validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+		$validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$retry_at = wp_date( 'Y-m-d H:i', $this->get_stored_jwks_state()['retry_at'] );
+		$this->assertSame( "JWKS unavailable, next retry at {$retry_at}.", end( $logged ) );
+		$this->assertSame( 1, $this->jwks_requests );
+	}
+
+	/**
+	 * A failure doesn't overwrite keys another request stored while this one waited.
+	 */
+	public function test_jwks_failure_keeps_keys_first_stored_meanwhile() {
+		$jwks_uri = 'https://example.com/jwks';
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$jwks = $this->create_jwks();
+		add_filter(
+			'pre_http_request',
+			function ( $preempt, $args, $url ) use ( $jwks_uri, $option_name, $jwks ) {
+				global $wpdb;
+				if ( $url !== $jwks_uri ) {
+					return $preempt;
+				}
+				// Another request stores the first keys while this fetch fails. Write the row
+				// directly, as another process would, so this request's caches still say "missing".
+				$wpdb->insert(
+					$wpdb->options,
+					array(
+						'option_name'  => $option_name,
+						'option_value' => maybe_serialize(
+							array(
+								'jwks'     => $jwks,
+								'fetched'  => time(),
+								'expires'  => time() + 3600,
+								'failures' => 0,
+								'retry_at' => 0,
+							)
+						),
+						'autoload'     => 'off',
+					)
+				);
+				return $this->jwks_response( 'Timeout', 504 );
+			},
+			10,
+			3
+		);
+
+		$result = $this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertIsArray( $result, 'The keys stored by the other request should verify the token' );
+		wp_cache_delete( $option_name, 'options' );
+		$state = get_option( $option_name );
+		$this->assertSame( 0, $state['failures'] );
+		$this->assertNotEmpty( $state['jwks'] );
+	}
+
+	/**
+	 * Saving the settings lets the next login fetch at once, and keeps the stored keys.
+	 */
+	public function test_saving_settings_resets_retry_wait() {
+		$jwks_uri = 'https://example.com/jwks';
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$this->seed_expired_jwks( $jwks_uri );
+		$state = get_option( $option_name );
+		$state['failures'] = 3;
+		$state['retry_at'] = time() + 1200;
+		update_option( $option_name, $state, false );
+
+		$plugin = new OpenID_Connect_Generic( new OpenID_Connect_Generic_Option_Settings( array() ), $this->logger );
+		$this->assertSame( array( 'saved' => 1 ), $plugin->reset_jwks_retry_wait( array( 'saved' => 1 ) ) );
+
+		$state = get_option( $option_name );
+		$this->assertSame( 0, $state['failures'] );
+		$this->assertSame( 0, $state['retry_at'] );
+		$this->assertSame( 'test-key-id', $state['jwks']['keys'][0]['kid'] );
+	}
+
+	/**
+	 * Tokens that try to use the RSA public key as an HMAC secret, or no signature, are rejected.
+	 *
+	 * @dataProvider algorithm_confusion_provider
+	 *
+	 * @param string      $attack Which forged token to build.
+	 * @param string|null $kid    The token's kid.
+	 */
+	public function test_jwt_validation_rejects_algorithm_confusion( $attack, $kid ) {
+		$payload = $this->create_valid_payload();
+		if ( 'hs256' === $attack ) {
+			$public_pem = openssl_pkey_get_details( $this->public_key )['key'];
+			$id_token = JWT::encode( $payload, $public_pem, 'HS256', $kid );
+		} else {
+			$header = array( 'alg' => 'none' );
+			if ( null !== $kid ) {
+				$header['kid'] = $kid;
+			}
+			$id_token = JWT::urlsafeB64Encode( wp_json_encode( $header ) ) . '.' . JWT::urlsafeB64Encode( wp_json_encode( $payload ) ) . '.';
+		}
+
+		// Without "alg" in the JWKS, the token header's algorithm is the one that reaches the key.
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( false ) );
+		$result = $validator->validate_id_token( $id_token );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+	}
+
+	/**
+	 * Forged tokens for the algorithm confusion test.
+	 *
+	 * @return array
+	 */
+	public function algorithm_confusion_provider() {
+		return array(
+			'HS256 with kid' => array( 'hs256', 'test-key-id' ),
+			'HS256 without kid' => array( 'hs256', null ),
+			'none with kid' => array( 'none', 'test-key-id' ),
+			'none without kid' => array( 'none', null ),
+		);
+	}
+
+	/**
+	 * A failure doesn't overwrite keys another request stored while this one waited.
+	 */
+	public function test_jwks_failure_keeps_keys_stored_meanwhile() {
+		$jwks_uri = 'https://example.com/jwks';
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$jwks = $this->create_jwks();
+		add_filter(
+			'pre_http_request',
+			function ( $preempt, $args, $url ) use ( $jwks_uri, $option_name, $jwks ) {
+				if ( $url !== $jwks_uri ) {
+					return $preempt;
+				}
+				// Another request stores new keys while this fetch fails.
+				update_option(
+					$option_name,
+					array(
+						'jwks'     => $jwks,
+						'fetched'  => time(),
+						'expires'  => time() + 3600,
+						'failures' => 0,
+						'retry_at' => 0,
+					),
+					false
+				);
+				wp_cache_delete( $option_name, 'options' );
+				return $this->jwks_response( 'Timeout', 504 );
+			},
+			10,
+			3
+		);
+
+		$result = $this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertIsArray( $result, 'The keys stored by the other request should verify the token' );
+		$state = get_option( $option_name );
+		$this->assertSame( 0, $state['failures'] );
+		$this->assertSame( 0, $state['retry_at'] );
+	}
+
+	/**
+	 * When the refetch for an unknown key fails, the cached keys are still used.
+	 */
+	public function test_jwks_failed_refetch_for_unknown_kid_keeps_cached_keys() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $this->create_jwks() ), $this->jwks_response( 'Forbidden', 403 ) ) );
+		$validator = $this->create_validator( $jwks_uri );
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$state = $this->get_stored_jwks_state();
+		$state['fetched'] -= OpenID_Connect_Generic_JWT_Validator::REFRESH_MIN_INTERVAL;
+		update_option( 'openid_connect_generic_jwks_' . md5( $jwks_uri ), $state, false );
+
+		$unknown = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', 'unknown-key-id' ) );
+		$known = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertSame( 'jwt-verification-failed', $unknown->get_error_code() );
+		$this->assertIsArray( $known, 'The cached keys should still verify tokens' );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * Keys cached in the transient by earlier versions are used when the first fetch fails, and the transient is removed.
+	 */
+	public function test_jwks_migrates_legacy_transient() {
+		$jwks_uri = 'https://example.com/jwks';
+		$transient_name = 'openid_connect_jwks_' . md5( $jwks_uri );
+		set_transient( $transient_name, $this->create_jwks(), 3600 );
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Forbidden', 403 ) ) );
+
+		$result = $this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertIsArray( $result, 'The migrated keys should verify the token' );
+		$this->assertSame( 1, $this->jwks_requests, 'The migrated keys count as expired, so a fresh fetch is tried' );
+		$this->assertFalse( get_transient( $transient_name ) );
+		$this->assertSame( 'test-key-id', $this->get_stored_jwks_state()['jwks']['keys'][0]['kid'] );
+	}
+
+	/**
+	 * After a failed fetch, logins don't fetch again until the retry delay passes.
+	 */
+	public function test_jwks_fetch_backs_off_after_failure() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Forbidden', 403 ) ) );
+		$validator = $this->create_validator( $jwks_uri );
+
+		$first = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+		$second = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertSame( 1, $this->jwks_requests );
+		$this->assertSame( 'jwks-fetch-failed', $first->get_error_code() );
+		$this->assertSame( 'jwks-fetch-failed', $second->get_error_code() );
+
+		$state = get_option( 'openid_connect_generic_jwks_' . md5( $jwks_uri ) );
+		$this->assertEqualsWithDelta( time() + OpenID_Connect_Generic_JWT_Validator::NO_KEYS_RETRY_DELAY, $state['retry_at'], 5 );
+	}
+
+	/**
+	 * Store expired keys, as left by an earlier successful fetch.
+	 *
+	 * @param string $jwks_uri The JWKS URI.
+	 *
+	 * @return void
+	 */
+	private function seed_expired_jwks( $jwks_uri = 'https://example.com/jwks' ) {
+		update_option(
+			'openid_connect_generic_jwks_' . md5( $jwks_uri ),
+			array(
+				'jwks'     => $this->create_jwks(),
+				'fetched'  => time() - 7200,
+				'expires'  => time() - 3600,
+				'failures' => 0,
+				'retry_at' => 0,
+			),
+			false
+		);
+	}
+
+	/**
+	 * The retry delay doubles with each failure, up to the maximum, while keys are stored.
+	 */
+	public function test_jwks_retry_delay_doubles() {
+		$jwks_uri = 'https://example.com/jwks';
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Server error', 500 ) ) );
+		$this->seed_expired_jwks( $jwks_uri );
+		$validator = $this->create_validator( $jwks_uri );
+
+		foreach ( array( 300, 600, 1200, 2400, 3600, 3600 ) as $expected_delay ) {
+			// Let the previous delay pass.
+			$state = get_option( $option_name, array() );
+			$state['retry_at'] = 0;
+			update_option( $option_name, $state, false );
+
+			$validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+			$state = get_option( $option_name );
+			$this->assertEqualsWithDelta( time() + $expected_delay, $state['retry_at'], 5 );
+		}
+	}
+
+	/**
+	 * Retry-After sets the retry delay, in seconds or as an HTTP date.
+	 *
+	 * @dataProvider retry_after_provider
+	 *
+	 * @param string|array $retry_after    The Retry-After header, or "HTTP date" for a date $expected_delay from now.
+	 * @param bool         $keys_stored    Whether keys from an earlier fetch are stored.
+	 * @param int          $expected_delay The expected delay in seconds.
+	 */
+	public function test_jwks_retry_after_sets_delay( $retry_after, $keys_stored, $expected_delay ) {
+		$jwks_uri = 'https://example.com/jwks';
+		if ( 'HTTP date' === $retry_after ) {
+			$retry_after = gmdate( 'D, d M Y H:i:s \G\M\T', time() + $expected_delay );
+		}
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( 'Slow down', 429, array( 'Retry-After' => $retry_after ) ) ) );
+		if ( $keys_stored ) {
+			$this->seed_expired_jwks( $jwks_uri );
+		}
+
+		$this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$state = get_option( 'openid_connect_generic_jwks_' . md5( $jwks_uri ) );
+		$this->assertEqualsWithDelta( time() + $expected_delay, $state['retry_at'], 5 );
+	}
+
+	/**
+	 * Retry-After headers and the delays they set.
+	 *
+	 * @return array
+	 */
+	public function retry_after_provider() {
+		return array(
+			'keys: seconds longer than the step' => array( '1800', true, 1800 ),
+			'keys: seconds shorter than the step' => array( '120', true, OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY ),
+			'keys: HTTP date' => array( 'HTTP date', true, 1800 ),
+			'keys: capped at a day' => array( '999999', true, DAY_IN_SECONDS ),
+			'keys: relative text ignored' => array( 'tomorrow', true, OpenID_Connect_Generic_JWT_Validator::RETRY_MIN_DELAY ),
+			'keys: duplicate headers' => array( array( '7200', '7200' ), true, 7200 ),
+			'no keys: seconds longer than the wait' => array( '120', false, 120 ),
+			'no keys: capped at an hour' => array( '999999', false, HOUR_IN_SECONDS ),
+			'no keys: relative text ignored' => array( 'tomorrow', false, OpenID_Connect_Generic_JWT_Validator::NO_KEYS_RETRY_DELAY ),
+		);
+	}
+
+	/**
+	 * A token signed with a key that isn't cached fetches the JWKS again, at most once per interval.
+	 */
+	public function test_jwks_refetched_for_unknown_kid() {
+		$jwks_uri = 'https://example.com/jwks';
+		$old_jwks = $this->create_jwks();
+		$old_jwks['keys'][0]['kid'] = 'old-key-id';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $old_jwks ), $this->jwks_response( $this->create_jwks() ) ) );
+		$validator = $this->create_validator( $jwks_uri );
+
+		// Cache the old keys, then pretend they were fetched before the refetch interval.
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', 'old-key-id' ) ) );
+		$option_name = 'openid_connect_generic_jwks_' . md5( $jwks_uri );
+		$state = get_option( $option_name );
+		$state['fetched'] -= OpenID_Connect_Generic_JWT_Validator::REFRESH_MIN_INTERVAL;
+		update_option( $option_name, $state, false );
+
+		$rotated = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+		$this->assertIsArray( $rotated, 'The rotated key should be fetched' );
+		$this->assertSame( 2, $this->jwks_requests );
+
+		// Another unknown key right after a fetch doesn't fetch again.
+		$unknown = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload(), 'RS256', 'unknown-key-id' ) );
+		$this->assertSame( 'jwt-verification-failed', $unknown->get_error_code() );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * Cutting the logged body never splits a multibyte character, so the log entry still prints.
+	 */
+	public function test_jwks_fetch_failure_log_keeps_multibyte_text_intact() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( str_repeat( 'a', 1023 ) . 'é…', 403 ) ) );
+		$logged = array();
+		$this->logger->method( 'log' )->willReturnCallback(
+			function ( $data ) use ( &$logged ) {
+				$logged[] = $data;
+				return true;
+			}
+		);
+
+		$this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertTrue( mb_check_encoding( $logged[0]['body'], 'UTF-8' ) );
+		$this->assertNotSame( '', esc_html( print_r( $logged[0], true ) ) );
+	}
+
+	/**
+	 * A failed fetch logs the status, caching headers and the start of the body without markup.
+	 */
+	public function test_jwks_fetch_failure_is_logged() {
+		$jwks_uri = 'https://example.com/jwks';
+		$body = '<html><body><h1>403.</h1><p>' . str_repeat( 'Forbidden ', 200 ) . '</p></body></html>';
+		$this->mock_jwks_responses(
+			$jwks_uri,
+			array(
+				$this->jwks_response(
+					$body,
+					403,
+					array(
+						'Content-Type' => 'text/html; charset=UTF-8',
+						'Retry-After' => '60',
+						'Cache-Control' => 'private',
+					)
+				),
+			)
+		);
+
+		$logged = array();
+		$this->logger->method( 'log' )->willReturnCallback(
+			function ( $data, $type ) use ( &$logged ) {
+				$logged[] = array( $data, $type );
+				return true;
+			}
+		);
+
+		$this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertSame( 'jwks-fetch-failed', $logged[0][1] );
+		$entry = $logged[0][0];
+		$this->assertSame( 403, $entry['status'] );
+		$this->assertSame( 'text/html; charset=UTF-8', $entry['content_type'] );
+		$this->assertSame( '60', $entry['retry_after'] );
+		$this->assertSame( 'private', $entry['cache_control'] );
+		$this->assertStringStartsWith( '403. Forbidden', $entry['body'] );
+		$this->assertStringNotContainsString( '<', $entry['body'] );
+		$this->assertSame( OpenID_Connect_Generic_JWT_Validator::LOGGED_BODY_LENGTH, strlen( $entry['body'] ) );
 	}
 
 	/**
