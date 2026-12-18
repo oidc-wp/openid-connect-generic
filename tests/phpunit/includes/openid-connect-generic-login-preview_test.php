@@ -391,15 +391,24 @@ class OpenID_Connect_Generic_Login_Preview_Test extends WP_UnitTestCase {
 		update_option( 'openid-connect-generic-plugin-version', '3.0.0' );
 		$logger = new OpenID_Connect_Generic_Option_Logger();
 
-		$this->set_preview_request( 'login', array( 'login_button_text' => 'Preview text' ) );
-		$plugin = new OpenID_Connect_Generic( $this->create_settings(), $logger );
-		$plugin->init();
-		$this->assertSame( '3.0.0', get_option( 'openid-connect-generic-plugin-version' ) );
+		// The constructor replaces the plugin instance, so put the running one back afterwards.
+		$previous = OpenID_Connect_Generic::instance();
+		$instance = new ReflectionProperty( OpenID_Connect_Generic::class, '_instance' );
+		$instance->setAccessible( true );
 
-		$this->log_in( 'administrator' );
-		$_GET   = array();
-		$plugin = new OpenID_Connect_Generic( $this->create_settings(), $logger );
-		$plugin->init();
-		$this->assertSame( OpenID_Connect_Generic::VERSION, get_option( 'openid-connect-generic-plugin-version' ) );
+		try {
+			$this->set_preview_request( 'login', array( 'login_button_text' => 'Preview text' ) );
+			$plugin = new OpenID_Connect_Generic( $this->create_settings(), $logger );
+			$plugin->init();
+			$this->assertSame( '3.0.0', get_option( 'openid-connect-generic-plugin-version' ) );
+
+			$this->log_in( 'administrator' );
+			$_GET   = array();
+			$plugin = new OpenID_Connect_Generic( $this->create_settings(), $logger );
+			$plugin->init();
+			$this->assertSame( OpenID_Connect_Generic::VERSION, get_option( 'openid-connect-generic-plugin-version' ) );
+		} finally {
+			$instance->setValue( null, $previous );
+		}
 	}
 }
