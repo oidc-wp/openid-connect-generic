@@ -1608,4 +1608,21 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
 		$this->assertSame( 1, $this->jwks_requests );
 	}
+
+	/**
+	 * A logout token that isn't shaped like a JWT is refused before any keys are fetched.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_malformed_logout_token_is_refused_without_fetching_keys() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+
+		foreach ( array( '', 'not-a-jwt', 'a.b.c', 'e30.e30.', 'eyJ0eXAiOiJKV1QifQ.e30.sig' ) as $token ) {
+			$result = $validator->validate_logout_token( $token );
+			$this->assertWPError( $result, $token );
+			$this->assertSame( 'invalid-logout-token', $result->get_error_code(), $token );
+		}
+
+		$this->assertSame( 0, $this->jwks_requests );
+	}
 }

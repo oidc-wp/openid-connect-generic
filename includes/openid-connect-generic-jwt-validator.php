@@ -903,6 +903,14 @@ class OpenID_Connect_Generic_JWT_Validator {
 	 * @return array|WP_Error Array of claims if valid, WP_Error on failure.
 	 */
 	public function validate_logout_token( $logout_token ) {
+		// Anyone can send a logout token, so refuse one that isn't shaped like a JWT before fetching keys.
+		$header = is_string( $logout_token ) && 3 === count( explode( '.', $logout_token ) ) ? $this->get_jwt_header( $logout_token ) : null;
+		if ( ! isset( $header['alg'] ) || ! is_string( $header['alg'] ) ) {
+			$error = new WP_Error( 'invalid-logout-token', __( 'Logout token is not a signed JWT.', 'daggerhart-openid-connect-generic' ) );
+			$this->logger->log( $error, 'logout-token-invalid' );
+			return $error;
+		}
+
 		$decoded_jwt = $this->decode_jwt( $logout_token, true );
 		if ( is_wp_error( $decoded_jwt ) ) {
 			return $decoded_jwt;
