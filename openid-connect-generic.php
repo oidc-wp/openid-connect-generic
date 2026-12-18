@@ -28,6 +28,8 @@
  * GitHub Plugin URI: https://github.com/oidc-wp/openid-connect-generic
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /*
 Notes
   Spec Doc - http://openid.net/specs/openid-connect-basic-1_0-32.html
