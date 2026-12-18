@@ -1709,4 +1709,32 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 
 		$this->assertCount( 2, $manager->get_all(), 'No session should be ended by a wildcard sid' );
 	}
+
+	/**
+	 * Test that a sid only logout finds the user whose session has that sid, even when another user's session data contains it.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_only_sid_skips_users_whose_sessions_only_contain_it() {
+		// A user listed first whose session's user agent contains the sid in quotes.
+		$other_id = self::factory()->user->create( array( 'user_login' => 'aaa-other' ) );
+		$other_manager = WP_Session_Tokens::get_instance( $other_id );
+		$other_token = $other_manager->create( time() + HOUR_IN_SECONDS );
+		$other_session = $other_manager->get( $other_token );
+		$other_session['ua'] = 'x"sid-two"y';
+		$other_manager->update( $other_token, $other_session );
+
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$claims = array(
+			'jti' => 'jti-sid-in-ua',
+			'exp' => time() + 300,
+			'sid' => 'sid-two',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
+		$this->assertSame( array( 'sid-one' ), $remaining );
+		$this->assertCount( 1, $other_manager->get_all() );
+	}
 }

@@ -969,6 +969,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	/**
 	 * Find the user with a session started by the given identity provider session ID.
 	 *
+	 * The text search can also match other session data, such as a user agent
+	 * containing the sid, so each candidate is checked for an exact match.
+	 *
 	 * @param string $sid The identity provider's session ID.
 	 *
 	 * @return false|WP_User
@@ -978,9 +981,9 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			return false;
 		}
 
-		$users = get_users(
+		$user_ids = get_users(
 			array(
-				'number'     => 1,
+				'fields'     => 'ID',
 				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only runs for logout tokens without a sub.
 				'meta_query' => array(
 					array(
@@ -992,7 +995,50 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			)
 		);
 
-		return $users[0] ?? false;
+		foreach ( $user_ids as $user_id ) {
+			if ( $this->user_has_session_id( (int) $user_id, $sid ) ) {
+				return get_user_by( 'id', (int) $user_id );
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether one of the user's sessions was started by the given identity provider session ID.
+	 *
+	 * @param int    $user_id The user ID.
+	 * @param string $sid     The identity provider's session ID.
+	 *
+	 * @return bool
+	 */
+	private function user_has_session_id( $user_id, $sid ) {
+		$sessions = get_user_meta( $user_id, 'session_tokens', true );
+		if ( ! is_array( $sessions ) ) {
+			return false;
+		}
+
+		foreach ( $sessions as $session ) {
+			if ( is_array( $session ) && $this->session_has_id( $session, $sid ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Check whether a session was started by the given identity provider session ID.
+	 *
+	 * Compared as strings, since the sid is stored as it came in the ID token.
+	 *
+	 * @param array  $session The session data.
+	 * @param string $sid     The identity provider's session ID.
+	 *
+	 * @return bool
+	 */
+	private function session_has_id( $session, $sid ) {
+		return isset( $session[ self::SESSION_ID_KEY ] ) && is_scalar( $session[ self::SESSION_ID_KEY ] ) && (string) $session[ self::SESSION_ID_KEY ] === $sid;
 	}
 
 	/**
@@ -1017,7 +1063,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		$remaining = array_filter(
 			$sessions,
 			function ( $session ) use ( $sid ) {
-				return ( $session[ self::SESSION_ID_KEY ] ?? '' ) !== $sid;
+				return ! is_array( $session ) || ! $this->session_has_id( $session, $sid );
 			}
 		);
 		if ( count( $remaining ) === count( $sessions ) ) {
