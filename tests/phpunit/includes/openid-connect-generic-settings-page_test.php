@@ -1114,4 +1114,22 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * The discovery import's messages show on the page, since WordPress prints its settings notices before the import runs.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_discovery_import_messages_are_shown() {
+		$_POST['oidc_discovery_submit'] = '1';
+		$_POST['oidc_discovery_url'] = '';
+		$settings_page = $this->create_settings_page();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$_POST['oidc_discovery_nonce'] = wp_create_nonce( 'oidc_discovery_import' );
+
+		$output = $this->render_settings_page( $settings_page );
+		unset( $_POST['oidc_discovery_submit'], $_POST['oidc_discovery_url'], $_POST['oidc_discovery_nonce'] );
+
+		$this->assertStringContainsString( 'settings-error', $output );
+		$this->assertSame( 1, substr_count( $output, 'id="setting-error-' ) );
+	}
 }

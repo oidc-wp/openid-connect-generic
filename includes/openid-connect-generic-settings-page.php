@@ -930,9 +930,7 @@ class OpenID_Connect_Generic_Settings_Page {
 		$show_discovery_import = $this->show_discovery_import();
 
 		// Handle discovery form submission before any output.
-		if ( $show_discovery_import ) {
-			$this->handle_discovery_import();
-		}
+		$discovery_submitted = $show_discovery_import && $this->handle_discovery_import();
 
 		wp_enqueue_style( 'daggerhart-openid-connect-generic-admin', plugin_dir_url( __DIR__ ) . 'css/styles-admin.css', array(), OpenID_Connect_Generic::VERSION, 'all' );
 		wp_enqueue_script( 'daggerhart-openid-connect-generic-admin', plugin_dir_url( __DIR__ ) . 'js/settings-page.js', array(), OpenID_Connect_Generic::VERSION, true );
@@ -942,6 +940,12 @@ class OpenID_Connect_Generic_Settings_Page {
 		?>
 		<div class="wrap oidc-settings">
 			<h2><?php print esc_html( get_admin_page_title() ); ?></h2>
+			<?php
+			// WordPress prints its settings notices before this page runs, so print the import's own.
+			if ( $discovery_submitted ) {
+				settings_errors( 'openid-connect-generic' );
+			}
+			?>
 
 			<nav class="nav-tab-wrapper oidc-tabs" aria-label="<?php esc_attr_e( 'Settings sections', 'daggerhart-openid-connect-generic' ); ?>">
 				<?php foreach ( $tabs as $tab_id => $tab ) : ?>
@@ -1594,12 +1598,12 @@ class OpenID_Connect_Generic_Settings_Page {
 	 * Checks if the discovery form was submitted, validates it,
 	 * fetches the discovery document, and populates settings.
 	 *
-	 * @return void
+	 * @return bool Whether the import form was submitted.
 	 */
 	private function handle_discovery_import() {
 		// Check if discovery form was submitted.
 		if ( ! isset( $_POST['oidc_discovery_submit'] ) ) {
-			return;
+			return false;
 		}
 
 		// Verify nonce.
@@ -1613,7 +1617,7 @@ class OpenID_Connect_Generic_Settings_Page {
 				__( 'Security check failed. Please try again.', 'daggerhart-openid-connect-generic' ),
 				'error'
 			);
-			return;
+			return true;
 		}
 
 		// Get discovery URL from form.
@@ -1631,7 +1635,7 @@ class OpenID_Connect_Generic_Settings_Page {
 				$discovery->get_error_message(),
 				'error'
 			);
-			return;
+			return true;
 		}
 
 		// Populate settings from discovery document.
@@ -1680,6 +1684,8 @@ class OpenID_Connect_Generic_Settings_Page {
 				'warning'
 			);
 		}
+
+		return true;
 	}
 
 	/**
