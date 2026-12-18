@@ -64,12 +64,14 @@ Notes
   - openid-connect-generic-no-state-provided               - the authorization response has no state.
   - openid-connect-generic-state-not-found                 - the given state does not exist in the database, regardless of its expiration.
   - openid-connect-generic-state-expired                   - the given state exists, but expired before this login attempt.
+  - openid-connect-generic-backchannel-logout              - 2 args: $user, logout token claims. Fires after a back-channel logout ended the user's sessions.
 
   User Meta (since v3.10.4 prefixed with the blog database prefix, for example wp_2_openid-connect-generic-subject-identity)
   - [[BLOG_DB_PREFIX]]openid-connect-generic-subject-identity    - the identity of the user provided by the idp
   - [[BLOG_DB_PREFIX]]openid-connect-generic-last-id-token-claim - the user's most recent id_token claim, decoded
   - [[BLOG_DB_PREFIX]]openid-connect-generic-last-user-claim     - the user's most recent user_claim
   - [[BLOG_DB_PREFIX]]openid-connect-generic-last-token-response - the user's most recent token response
+  - session_tokens: WordPress sessions started with OpenID Connect store the IDP's session ID under openid-connect-generic-sid
 
   Options
   - openid_connect_generic_settings                - plugin settings
@@ -80,6 +82,7 @@ Notes
 
   Transients
   - openid-connect-generic-state--<state>          - generated login states
+  - openid-connect-generic-logout-<md5 of jti>     - used back-channel logout tokens, kept until they expire
 */
 
 
@@ -703,6 +706,7 @@ class OpenID_Connect_Generic {
 				'create_if_does_not_exist' => defined( 'OIDC_CREATE_IF_DOES_NOT_EXIST' ) ? intval( OIDC_CREATE_IF_DOES_NOT_EXIST ) : 1,
 				'redirect_user_back'       => defined( 'OIDC_REDIRECT_USER_BACK' ) ? intval( OIDC_REDIRECT_USER_BACK ) : 0,
 				'redirect_on_logout'       => defined( 'OIDC_REDIRECT_ON_LOGOUT' ) ? intval( OIDC_REDIRECT_ON_LOGOUT ) : 1,
+				'backchannel_logout'       => defined( 'OIDC_BACKCHANNEL_LOGOUT' ) ? intval( OIDC_BACKCHANNEL_LOGOUT ) : 0,
 				'enable_logging'           => defined( 'OIDC_ENABLE_LOGGING' ) ? intval( OIDC_ENABLE_LOGGING ) : 0,
 				'log_limit'                => defined( 'OIDC_LOG_LIMIT' ) ? intval( OIDC_LOG_LIMIT ) : 1000,
 			)

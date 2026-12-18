@@ -5,6 +5,7 @@
  * @package OpenID_Connect_Generic
  */
 
+use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 
@@ -474,6 +475,8 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	public function unusable_jwk_provider() {
 		return array(
 			'unsupported curve' => array( 'p521', 'unsupported key type or curve' ),
+			'unsupported curve without alg' => array( 'p521-no-alg', 'unsupported key type or curve' ),
+			'symmetric key without alg' => array( 'oct-no-alg', 'unsupported key type or curve' ),
 			'encryption key' => array( 'enc', 'not a signature key' ),
 		);
 	}
@@ -481,7 +484,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	/**
 	 * Build an unusable JWK.
 	 *
-	 * @param string $type p521 or enc.
+	 * @param string $type p521, p521-no-alg, oct-no-alg or enc.
 	 * @param string $kid  The key ID.
 	 *
 	 * @return array The JWK.
@@ -489,6 +492,20 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	private function create_unusable_jwk( $type, $kid ) {
 		if ( 'p521' === $type ) {
 			return $this->create_p521_jwk( $kid );
+		}
+
+		if ( 'p521-no-alg' === $type ) {
+			$jwk = $this->create_p521_jwk( $kid );
+			unset( $jwk['alg'] );
+			return $jwk;
+		}
+
+		if ( 'oct-no-alg' === $type ) {
+			return array(
+				'kty' => 'oct',
+				'kid' => $kid,
+				'k' => 'c2VjcmV0',
+			);
 		}
 
 		$jwk = $this->create_jwks()['keys'][0];
@@ -1311,5 +1328,384 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			'exp slightly in the past'     => array( array( 'exp' => -30, 'iat' => -3600 ), true ),
 			'exp well in the past'         => array( array( 'exp' => -300, 'iat' => -3600 ), false ),
 		);
+	}
+
+	/**
+	 * Create a back-channel logout token payload, merging in the given claims.
+	 *
+	 * @param array $claims Claims to add or override. A null value removes the claim.
+	 *
+	 * @return array
+	 */
+	private function logout_token_payload( $claims = array() ) {
+		$now     = time();
+		$payload = array_merge(
+			array(
+				'iss'    => 'https://example.com',
+				'aud'    => 'test-client-id',
+				'iat'    => $now,
+				'exp'    => $now + 300,
+				'jti'    => 'logout-token-1',
+				'sub'    => 'user123',
+				'sid'    => 'session-abc',
+				'events' => array( 'http://schemas.openid.net/event/backchannel-logout' => new stdClass() ),
+			),
+			$claims
+		);
+		return array_filter(
+			$payload,
+			function ( $value ) {
+				return null !== $value;
+			}
+		);
+	}
+
+	/**
+	 * Test that a valid logout token passes, including one with only a sid.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_validation_succeeds() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( true ) );
+
+		$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) );
+		$this->assertIsArray( $result );
+		$this->assertSame( 'user123', $result['sub'] );
+		$this->assertSame( 'session-abc', $result['sid'] );
+
+		$sid_only = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'sub' => null ) ) ) );
+		$this->assertIsArray( $sid_only );
+
+		$int_sub = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'sub' => 12345 ) ) ) );
+		$this->assertIsArray( $int_sub );
+		$this->assertSame( 12345, $int_sub['sub'] );
+	}
+
+	/**
+	 * Test that logout tokens breaking the back-channel logout rules are rejected.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_validation_rejects_invalid_tokens() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( true ) );
+
+		$cases = array(
+			'missing-logout-event' => array( 'events' => null ),
+			'missing-sub-and-sid'  => array(
+				'sub' => null,
+				'sid' => null,
+			),
+			'unexpected-nonce'     => array( 'nonce' => 'abc' ),
+			'missing-jti'          => array( 'jti' => null ),
+			'invalid-sub'          => array( 'sub' => array( 'user123' ) ),
+			'invalid-sid'          => array( 'sid' => 12345 ),
+			'invalid-aud'          => array( 'aud' => 'another-client' ),
+		);
+
+		foreach ( $cases as $error_code => $claims ) {
+			$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( $claims ) ) );
+			$this->assertWPError( $result, $error_code );
+			$this->assertSame( $error_code, $result->get_error_code() );
+		}
+
+		$jti_not_string = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'jti' => 12345 ) ) ) );
+		$this->assertSame( 'missing-jti', $jti_not_string->get_error_code() );
+
+		$this->assertWPError( $validator->validate_logout_token( '' ), 'an empty token must be rejected' );
+	}
+
+	/**
+	 * Test that EC and OKP keys without an "alg" can't be used as an HMAC secret.
+	 *
+	 * Their public key material is a string, so an HS256 token signed with it would
+	 * verify if the token's own algorithm were trusted.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_jwks_without_alg_rejects_hmac_with_ec_and_okp_keys() {
+		$b64 = function ( $value ) {
+			return rtrim( strtr( base64_encode( $value ), '+/', '-_' ), '=' );
+		};
+		$body   = $b64( wp_json_encode( $this->logout_token_payload() ) );
+		$header = $b64( wp_json_encode( array( 'alg' => 'HS256', 'typ' => 'JWT', 'kid' => 'test-key-id' ) ) );
+
+		$ec_key     = openssl_pkey_new(
+			array(
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+				'curve_name'       => 'prime256v1',
+			)
+		);
+		$ec_details = openssl_pkey_get_details( $ec_key )['ec'];
+		$ec_jwk     = array(
+			'kty' => 'EC',
+			'crv' => 'P-256',
+			'kid' => 'test-key-id',
+			'x'   => $b64( $ec_details['x'] ),
+			'y'   => $b64( $ec_details['y'] ),
+		);
+
+		$okp_jwk = array(
+			'kty' => 'OKP',
+			'crv' => 'Ed25519',
+			'kid' => 'test-key-id',
+			'x'   => $b64( sodium_crypto_sign_publickey( sodium_crypto_sign_keypair() ) ),
+		);
+
+		foreach ( array( 'EC' => $ec_jwk, 'OKP' => $okp_jwk ) as $type => $jwk ) {
+			// The key material php-jwt would use as the HMAC secret.
+			$secret    = JWK::parseKey( $jwk + array( 'alg' => 'HS256' ) )->getKeyMaterial();
+			$forged    = $header . '.' . $body . '.' . $b64( hash_hmac( 'sha256', $header . '.' . $body, $secret, true ) );
+			$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $jwk ) ) );
+			$result    = $validator->validate_logout_token( $forged );
+			$this->assertWPError( $result, "HS256 with an $type public key must be rejected" );
+			$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+		}
+
+		// A real ES256 token still verifies against the EC key without an "alg".
+		$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $ec_jwk ) ) );
+		$es256     = JWT::encode( $this->logout_token_payload(), $ec_key, 'ES256', 'test-key-id' );
+		$this->assertIsArray( $validator->validate_logout_token( $es256 ) );
+	}
+
+	/**
+	 * Test that a logout token with a bad signature is rejected.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_validation_rejects_bad_signature() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( true ) );
+		$token     = $this->create_jwt_token( $this->logout_token_payload() );
+
+		// Swap in a different payload, keeping the original signature.
+		$parts    = explode( '.', $token );
+		$parts[1] = rtrim( strtr( base64_encode( wp_json_encode( $this->logout_token_payload( array( 'sub' => 'someone-else' ) ) ) ), '+/', '-_' ), '=' );
+
+		$result = $validator->validate_logout_token( implode( '.', $parts ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+	}
+
+	/**
+	 * Test that forged logout tokens are rejected: unsigned, wrongly signed, expired or from another issuer.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_validation_rejects_forged_tokens() {
+		$b64 = function ( $value ) {
+			return rtrim( strtr( base64_encode( $value ), '+/', '-_' ), '=' );
+		};
+		$body = $b64( wp_json_encode( $this->logout_token_payload() ) );
+
+		foreach ( array( true, false ) as $jwks_has_alg ) {
+			$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( $jwks_has_alg ) );
+
+			// Unsigned token (alg none).
+			$unsigned = $b64( wp_json_encode( array( 'alg' => 'none', 'typ' => 'JWT', 'kid' => 'test-key-id' ) ) ) . '.' . $body . '.';
+			$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $unsigned )->get_error_code(), 'alg none must be rejected' );
+
+			// Algorithm confusion: HS256 signed with the public RSA key as the secret.
+			$public_pem = openssl_pkey_get_details( $this->public_key )['key'];
+			$header     = $b64( wp_json_encode( array( 'alg' => 'HS256', 'typ' => 'JWT', 'kid' => 'test-key-id' ) ) );
+			$confused   = $header . '.' . $body . '.' . $b64( hash_hmac( 'sha256', $header . '.' . $body, $public_pem, true ) );
+			$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $confused )->get_error_code(), 'HS256 with the public key must be rejected' );
+		}
+
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks( true ) );
+
+		// Correctly signed, but with someone else's key under the same key ID.
+		$other_key = openssl_pkey_new(
+			array(
+				'private_key_bits' => 2048,
+				'private_key_type' => OPENSSL_KEYTYPE_RSA,
+			)
+		);
+		$other     = JWT::encode( $this->logout_token_payload(), $other_key, 'RS256', 'test-key-id' );
+		$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $other )->get_error_code(), 'a token from another key must be rejected' );
+
+		// Expired, and from another issuer.
+		$expired = $this->create_jwt_token(
+			$this->logout_token_payload(
+				array(
+					'iat' => time() - 600,
+					'exp' => time() - 300,
+				)
+			)
+		);
+		$this->assertSame( 'jwt-verification-failed', $validator->validate_logout_token( $expired )->get_error_code(), 'an expired token must be rejected' );
+
+		$wrong_issuer = $this->create_jwt_token( $this->logout_token_payload( array( 'iss' => 'https://attacker.example.com' ) ) );
+		$this->assertSame( 'invalid-iss', $validator->validate_logout_token( $wrong_issuer )->get_error_code() );
+	}
+
+	/**
+	 * A secp256k1 key without "alg" still verifies an ES256K token.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_jwks_without_alg_accepts_es256k_with_secp256k1_key() {
+		$b64 = function ( $value ) {
+			return rtrim( strtr( base64_encode( $value ), '+/', '-_' ), '=' );
+		};
+		$key = openssl_pkey_new(
+			array(
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+				'curve_name' => 'secp256k1',
+			)
+		);
+		$details = openssl_pkey_get_details( $key )['ec'];
+		$jwk = array(
+			'kty' => 'EC',
+			'crv' => 'secp256k1',
+			'kid' => 'test-key-id',
+			'x' => $b64( $details['x'] ),
+			'y' => $b64( $details['y'] ),
+		);
+
+		$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $jwk ) ) );
+		$token = JWT::encode( $this->create_valid_payload(), $key, 'ES256K', 'test-key-id' );
+
+		$this->assertIsArray( $validator->validate_id_token( $token ) );
+	}
+
+	/**
+	 * Expired keys are fetched again before a logout token is verified.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_refetches_expired_keys() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->expire_stored_jwks();
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * A logout token is refused when expired keys can't be fetched again, while an ID token still uses them.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_refuses_expired_keys_when_refresh_fails() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses(
+			$jwks_uri,
+			array(
+				$this->jwks_response( $this->create_jwks() ),
+				$this->jwks_response( 'Forbidden', 403 ),
+			)
+		);
+		$validator = $this->create_validator( $jwks_uri );
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->expire_stored_jwks();
+
+		$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'jwks-keys-expired', $result->get_error_code() );
+		$this->assertSame( 2, $this->jwks_requests );
+
+		// During the backoff, an ID token still verifies with the last good keys; a logout token doesn't, and no request is made.
+		$this->assertIsArray( $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) ) );
+		$this->assertSame( 'jwks-keys-expired', $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) )->get_error_code() );
+		$this->assertSame( 2, $this->jwks_requests );
+	}
+
+	/**
+	 * With a cache TTL of 0, keys never expire, so logout tokens use them without fetching again.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_uses_keys_that_never_expire() {
+		$jwks_uri = 'https://example.com/jwks';
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( $this->create_jwks() ) ) );
+		$validator = $this->create_validator( $jwks_uri, 'https://example.com', 0 );
+
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->assertIsArray( $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload() ) ) );
+		$this->assertSame( 1, $this->jwks_requests );
+	}
+
+	/**
+	 * A logout token that isn't shaped like a JWT is refused before any keys are fetched.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_malformed_logout_token_is_refused_without_fetching_keys() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+
+		foreach ( array( '', 'not-a-jwt', 'a.b.c', 'e30.e30.', 'eyJ0eXAiOiJKV1QifQ.e30.sig' ) as $token ) {
+			$result = $validator->validate_logout_token( $token );
+			$this->assertWPError( $result, $token );
+			$this->assertSame( 'invalid-logout-token', $result->get_error_code(), $token );
+		}
+
+		$this->assertSame( 0, $this->jwks_requests );
+	}
+
+	/**
+	 * A logout token is refused when no issuer is known to check it against.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_requires_a_known_issuer() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks(), 'https://example.com/jwks', '' );
+
+		$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'iss' => 'https://elsewhere.example.com' ) ) ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'issuer-not-configured', $result->get_error_code() );
+	}
+
+	/**
+	 * The logout event must be a JSON object inside a JSON object.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_events_must_be_objects() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+		$event = 'http://schemas.openid.net/event/backchannel-logout';
+
+		foreach ( array( 'event true' => array( $event => true ), 'event string' => array( $event => 'yes' ), 'events string' => $event ) as $label => $events ) {
+			$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'events' => $events ) ) ) );
+			$this->assertWPError( $result, $label );
+			$this->assertSame( 'missing-logout-event', $result->get_error_code(), $label );
+		}
+	}
+
+	/**
+	 * An EC key without "alg" is only used with its own curve's algorithm.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_jwks_without_alg_uses_only_the_curve_algorithm() {
+		$b64 = function ( $value ) {
+			return rtrim( strtr( base64_encode( $value ), '+/', '-_' ), '=' );
+		};
+		$key = openssl_pkey_new(
+			array(
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+				'curve_name' => 'secp384r1',
+			)
+		);
+		$details = openssl_pkey_get_details( $key )['ec'];
+		$jwk = array(
+			'kty' => 'EC',
+			'crv' => 'P-384',
+			'kid' => 'test-key-id',
+			'x' => $b64( $details['x'] ),
+			'y' => $b64( $details['y'] ),
+		);
+		$payload = $this->create_valid_payload();
+
+		// Signed with the P-384 key, but with ES256, which the JWT library would accept for this key.
+		$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $jwk ) ) );
+		$result = $validator->validate_id_token( JWT::encode( $payload, $key, 'ES256', 'test-key-id' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'jwt-verification-failed', $result->get_error_code() );
+
+		// The curve's own algorithm verifies.
+		$this->assertIsArray( $validator->validate_id_token( JWT::encode( $payload, $key, 'ES384', 'test-key-id' ) ) );
 	}
 }
