@@ -945,7 +945,7 @@ class OpenID_Connect_Generic_JWT_Validator {
 	 */
 	private function validate_logout_token_claims( $decoded_jwt ) {
 		$logout_event = 'http://schemas.openid.net/event/backchannel-logout';
-		if ( ! isset( $decoded_jwt->events ) || ! isset( $decoded_jwt->events->{ $logout_event } ) ) {
+		if ( ! isset( $decoded_jwt->events ) || ! is_object( $decoded_jwt->events ) || ! isset( $decoded_jwt->events->{ $logout_event } ) || ! is_object( $decoded_jwt->events->{ $logout_event } ) ) {
 			return new WP_Error( 'missing-logout-event', __( 'Logout token missing back-channel logout event.', 'daggerhart-openid-connect-generic' ) );
 		}
 

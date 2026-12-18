@@ -1638,4 +1638,20 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'issuer-not-configured', $result->get_error_code() );
 	}
+
+	/**
+	 * The logout event must be a JSON object inside a JSON object.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_logout_token_events_must_be_objects() {
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+		$event = 'http://schemas.openid.net/event/backchannel-logout';
+
+		foreach ( array( 'event true' => array( $event => true ), 'event string' => array( $event => 'yes' ), 'events string' => $event ) as $label => $events ) {
+			$result = $validator->validate_logout_token( $this->create_jwt_token( $this->logout_token_payload( array( 'events' => $events ) ) ) );
+			$this->assertWPError( $result, $label );
+			$this->assertSame( 'missing-logout-event', $result->get_error_code(), $label );
+		}
+	}
 }
