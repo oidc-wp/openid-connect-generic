@@ -221,8 +221,6 @@ class OpenID_Connect_Generic_Option_Logger {
 		}
 		$logs = array_reverse( $logs );
 
-		ini_set( 'xdebug.var_display_max_depth', '-1' );
-
 		ob_start();
 		?>
 		<table id="logger-table" class="wp-list-table widefat fixed striped posts">
