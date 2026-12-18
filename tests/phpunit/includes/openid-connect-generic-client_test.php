@@ -213,6 +213,34 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test validate_id_token_claim allows a token that expired within the allowed clock skew.
+	 *
+	 * @group ClientTests
+	 */
+	public function test_validate_id_token_claim_allows_clock_skew() {
+		$client = $this->create_client(
+			array(
+				'endpoint_login' => 'https://example.com/authorize',
+				'client_id'      => 'test_client',
+			)
+		);
+
+		$id_token_claim = array(
+			'sub' => 'user123',
+			'iss' => 'https://example.com',
+			'aud' => 'test_client',
+			'exp' => time() - 30,
+			'iat' => time() - 3600,
+		);
+		$this->assertTrue( $client->validate_id_token_claim( $id_token_claim ) );
+
+		$id_token_claim['exp'] = time() - 300;
+		$result = $client->validate_id_token_claim( $id_token_claim );
+		$this->assertWPError( $result );
+		$this->assertSame( 'token-expired', $result->get_error_code() );
+	}
+
+	/**
 	 * Test validate_id_token_claim rejects wrong audience.
 	 *
 	 * @group ClientTests
@@ -551,7 +579,7 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The default browser cookie name uses a WordPress prefix that managed hosts pass to PHP.
+	 * The default browser cookie name uses the `wordpress_` prefix that managed hosts pass to PHP.
 	 *
 	 * @group ClientTests
 	 * @group StateTests
@@ -559,8 +587,8 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	public function test_browser_cookie_name_default() {
 		$client = $this->create_browser_client();
 
-		$this->assertSame( 'wp-openid_connect_generic_browser', $client->get_browser_cookie_name() );
-		$this->assertMatchesRegularExpression( '/^wp-[A-Za-z0-9_]+$/', $client->get_browser_cookie_name() );
+		$this->assertSame( 'wordpress_openid_connect_generic_browser', $client->get_browser_cookie_name() );
+		$this->assertMatchesRegularExpression( '/^wordpress_[A-Za-z0-9_]+$/', $client->get_browser_cookie_name() );
 	}
 
 	/**
@@ -843,6 +871,94 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 
 		$client->delete_state( $state );
 		$this->assertSame( '', $client->get_code_verifier( $state ) );
+	}
+
+	/**
+	 * The token and userinfo requests send a Host header with the port when the endpoint has a non-default one.
+	 *
+	 * @group ClientTests
+	 * @dataProvider host_header_provider
+	 *
+	 * @param string $endpoint      The endpoint URL used for both requests.
+	 * @param string $expected_host The expected Host header.
+	 */
+	public function test_requests_send_host_header_with_port( $endpoint, $expected_host ) {
+		$client = $this->create_client(
+			array(
+				'endpoint_token'    => $endpoint,
+				'endpoint_userinfo' => $endpoint,
+			)
+		);
+
+		$sent_hosts = array();
+		$respond = static function ( $preempt, $args ) use ( &$sent_hosts ) {
+			$sent_hosts[] = $args['headers']['Host'];
+			return array(
+				'headers'  => array(),
+				'body'     => '{}',
+				'response' => array( 'code' => 200, 'message' => 'OK' ),
+				'cookies'  => array(),
+			);
+		};
+		add_filter( 'pre_http_request', $respond, 10, 2 );
+
+		$client->request_authentication_token( 'auth-code' );
+		$client->request_userinfo( 'access-token' );
+
+		remove_filter( 'pre_http_request', $respond, 10 );
+
+		$this->assertSame( array( $expected_host, $expected_host ), $sent_hosts );
+	}
+
+	/**
+	 * A filter can still replace the token request's Host header.
+	 *
+	 * @group ClientTests
+	 */
+	public function test_token_request_host_header_can_be_filtered() {
+		$client = $this->create_client( array( 'endpoint_token' => 'http://idp.internal:9000/token' ) );
+
+		$set_host = static function ( $request, $operation ) {
+			if ( 'get-authentication-token' === $operation ) {
+				$request['headers']['Host'] = 'idp.example.com';
+			}
+			return $request;
+		};
+		$sent_host = null;
+		$respond = static function ( $preempt, $args ) use ( &$sent_host ) {
+			$sent_host = $args['headers']['Host'];
+			return array(
+				'headers'  => array(),
+				'body'     => '{}',
+				'response' => array( 'code' => 200, 'message' => 'OK' ),
+				'cookies'  => array(),
+			);
+		};
+		add_filter( 'openid-connect-generic-alter-request', $set_host, 10, 2 );
+		add_filter( 'pre_http_request', $respond, 10, 2 );
+
+		$client->request_authentication_token( 'auth-code' );
+
+		remove_filter( 'openid-connect-generic-alter-request', $set_host, 10 );
+		remove_filter( 'pre_http_request', $respond, 10 );
+
+		$this->assertSame( 'idp.example.com', $sent_host );
+	}
+
+	/**
+	 * Data provider for Host header tests.
+	 *
+	 * @return array Test cases with endpoint URLs and expected Host headers.
+	 */
+	public function host_header_provider() {
+		return array(
+			'no_port'                  => array( 'https://idp.example.com/token', 'idp.example.com' ),
+			'non_standard_http_port'   => array( 'http://host.docker.internal:9000/application/o/token/', 'host.docker.internal:9000' ),
+			'non_standard_https_port'  => array( 'https://idp.example.com:8443/token', 'idp.example.com:8443' ),
+			'standard_https_port'      => array( 'https://idp.example.com:443/token', 'idp.example.com' ),
+			'standard_http_port'       => array( 'http://idp.example.com:80/token', 'idp.example.com' ),
+			'https_on_http_port'       => array( 'https://idp.example.com:80/token', 'idp.example.com:80' ),
+		);
 	}
 
 }
