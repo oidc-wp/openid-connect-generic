@@ -170,7 +170,7 @@ class PluginTest extends WP_UnitTestCase {
 		try {
 			new OpenID_Connect_Generic(
 				new OpenID_Connect_Generic_Option_Settings( [] ),
-				new OpenID_Connect_Generic_Option_Logger()
+				new OpenID_Connect_Generic_Option_Logger( null, null, null, true )
 			);
 
 			$this->assertSame( $container, OpenID_Connect_Generic::container() );

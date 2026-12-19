@@ -452,7 +452,7 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 		add_filter( 'openid-connect-generic-settings', $callback );
 
 		try {
-			$plugin = new OpenID_Connect_Generic( $settings, new OpenID_Connect_Generic_Option_Logger() );
+			$plugin = new OpenID_Connect_Generic( $settings, new OpenID_Connect_Generic_Option_Logger( null, null, null, true ) );
 			$plugin->init();
 			return $property->getValue( $plugin );
 		} finally {
@@ -525,6 +525,38 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the plugin's own logger raises no deprecation notice, and writes to the log table through the deprecated class.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_plugin_logger_is_not_deprecated_for_the_plugin() {
+
+		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', true, 5, true );
+		$logger->clear_logs();
+
+		$this->assertTrue( $logger->log( 'from the plugin' ) );
+		$this->assertSame( array( 'from the plugin' ), wp_list_pluck( $logger->get_logs(), 'data' ) );
+		$this->assertSame( 'error', $logger->get_logs()[0]['type'] );
+
+	}
+
+	/**
+	 * Test the plugin's bootstrap builds its logger without the deprecation notice outside code gets.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_bootstrap_logger_raises_no_deprecation() {
+
+		OpenID_Connect_Generic::bootstrap();
+
+		$this->assertNotContains( 'OpenID_Connect_Generic_Option_Logger', $this->caught_deprecated );
+
+	}
+
+	/**
 	 * Build a plugin instance with its own privacy setting, keeping the running instance.
 	 *
 	 * @param int $enforce_privacy The enforce_privacy setting.
@@ -536,7 +568,7 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 		$previous = OpenID_Connect_Generic::instance();
 		$plugin = new OpenID_Connect_Generic(
 			new OpenID_Connect_Generic_Option_Settings( array( 'enforce_privacy' => $enforce_privacy ) ),
-			new OpenID_Connect_Generic_Option_Logger()
+			new OpenID_Connect_Generic_Option_Logger( null, null, null, true )
 		);
 
 		$instance = new ReflectionProperty( OpenID_Connect_Generic::class, '_instance' );

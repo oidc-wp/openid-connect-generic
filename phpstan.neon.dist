@@ -30,5 +30,11 @@ parameters:
     #- '#^Function apply_filters(_ref_array)? invoked with [34567] parameters, 2 required\.$#'
     # Ignore cookie_redirect_key deprecation errors.
     - '/^Fetching deprecated class constant COOKIE_REDIRECT_KEY of class OpenID_Connect_Generic_Client_Wrapper/'
+    # The plugin builds and passes its own logger on purpose until 4.0; only outside use is deprecated (DEC-056).
+    -
+      message: '/(has typehint with|Instantiation of) deprecated class OpenID_Connect_Generic_Option_Logger/'
+      paths:
+        - includes/
+        - openid-connect-generic.php
 
   treatPhpDocTypesAsCertain: false
