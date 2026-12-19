@@ -804,6 +804,7 @@ class OpenID_Connect_Generic {
 	 */
 	private static function start_plugin() {
 		$plugin = new \OpenIdConnectGeneric\Plugin(
+			__FILE__,
 			array(
 				// The settings in effect are the running instance's, which the settings filter in init() may replace.
 				new \OpenIdConnectGeneric\Settings\SettingsServiceProvider(
