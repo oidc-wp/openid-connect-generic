@@ -42,6 +42,14 @@ grumphp:
       ignore_patterns:
         - '/^assets\/(.*)/'
       triggered_by: [php]
+    phpcs_src:
+      standard: './phpcs-src.xml.dist'
+      report: 'full'
+      whitelist_patterns:
+        - '/^src\/(.*)/'
+      triggered_by: [php]
+      metadata:
+        task: phpcs
     phpstan:
       configuration: './phpstan.neon.dist'
       ignore_patterns:

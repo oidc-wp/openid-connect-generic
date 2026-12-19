@@ -72,7 +72,10 @@
       "includes/openid-connect-generic-option-logger.php",
       "includes/openid-connect-generic-option-settings.php",
       "includes/openid-connect-generic-settings-page.php"
-    ]
+    ],
+    "psr-4": {
+      "OpenIDConnectGeneric\\": "src/"
+    }
   },
   "scripts": {
     "install-codestandards": [
@@ -85,12 +88,20 @@
       "@install-codestandards"
     ],
     "phpcs": "vendor/bin/phpcs",
+    "phpcs-src": "vendor/bin/phpcs --standard=phpcs-src.xml.dist",
     "phpcbf": "vendor/bin/phpcbf",
+    "phpcbf-src": "vendor/bin/phpcbf --standard=phpcs-src.xml.dist",
     "phpstan": "vendor/bin/phpstan --memory-limit=1024M",
     "phpunit": "vendor/bin/phpunit",
     "coverage": "@phpunit --coverage-text",
-    "lint": "@phpcs --report=full",
-    "lint-fix": "@phpcbf",
+    "lint": [
+      "@phpcs --report=full",
+      "@phpcs-src --report=full"
+    ],
+    "lint-fix": [
+      "@phpcbf",
+      "@phpcbf-src"
+    ],
     "analyze": "@phpstan analyze"
   },
   "extra": {
