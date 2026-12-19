@@ -1446,8 +1446,9 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			'kty' => 'EC',
 			'crv' => 'P-256',
 			'kid' => 'test-key-id',
-			'x'   => $b64( $ec_details['x'] ),
-			'y'   => $b64( $ec_details['y'] ),
+			// OpenSSL drops leading zero bytes; a JWK coordinate is always the curve's full length.
+			'x'   => $b64( str_pad( $ec_details['x'], 32, "\0", STR_PAD_LEFT ) ),
+			'y'   => $b64( str_pad( $ec_details['y'], 32, "\0", STR_PAD_LEFT ) ),
 		);
 
 		$okp_jwk = array(
@@ -1563,8 +1564,9 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			'kty' => 'EC',
 			'crv' => 'secp256k1',
 			'kid' => 'test-key-id',
-			'x' => $b64( $details['x'] ),
-			'y' => $b64( $details['y'] ),
+			// OpenSSL drops leading zero bytes; a JWK coordinate is always the curve's full length.
+			'x' => $b64( str_pad( $details['x'], 32, "\0", STR_PAD_LEFT ) ),
+			'y' => $b64( str_pad( $details['y'], 32, "\0", STR_PAD_LEFT ) ),
 		);
 
 		$validator = $this->create_validator_with_mocked_jwks( array( 'keys' => array( $jwk ) ) );
@@ -1699,8 +1701,9 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 			'kty' => 'EC',
 			'crv' => 'P-384',
 			'kid' => 'test-key-id',
-			'x' => $b64( $details['x'] ),
-			'y' => $b64( $details['y'] ),
+			// OpenSSL drops leading zero bytes; a JWK coordinate is always the curve's full length.
+			'x' => $b64( str_pad( $details['x'], 48, "\0", STR_PAD_LEFT ) ),
+			'y' => $b64( str_pad( $details['y'], 48, "\0", STR_PAD_LEFT ) ),
 		);
 		$payload = $this->create_valid_payload();
 
