@@ -1006,6 +1006,14 @@ class OpenID_Connect_Generic_Settings_Page {
 							<p class="description">
 								<strong><?php esc_html_e( 'Login Button Shortcode', 'daggerhart-openid-connect-generic' ); ?></strong>
 								<code>[openid_connect_generic_login_button]</code>
+								<br>
+								<?php
+								printf(
+									/* translators: %s: the shortcode attribute that shows the login button to logged in users. */
+									esc_html__( 'Shown only to logged out visitors. Add %s to show it to logged in users too.', 'daggerhart-openid-connect-generic' ),
+									'<code>show_to="everyone"</code>'
+								);
+								?>
 							</p>
 							<p class="description">
 								<strong><?php esc_html_e( 'Authentication URL Shortcode', 'daggerhart-openid-connect-generic' ); ?></strong>

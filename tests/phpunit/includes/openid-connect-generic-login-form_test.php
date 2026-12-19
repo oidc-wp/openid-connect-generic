@@ -1351,6 +1351,281 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/^<script[^>]*>.*getElementById\("user_login"\)\.form.*<\/script>\s*$/s', $output );
 	}
 
+	/**
+	 * Create a login form whose button can render, with a fixed authentication URL.
+	 *
+	 * @param array $values Settings values to set.
+	 * @return OpenID_Connect_Generic_Login_Form
+	 */
+	private function create_button_login_form( $values = array() ) {
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
+
+		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
+		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
+
+		return new OpenID_Connect_Generic_Login_Form( $this->create_settings_stub( $values ), $client_wrapper, $client );
+	}
+
+	/**
+	 * Add a button text filter that records what it receives and returns its own text.
+	 *
+	 * @param array $received Collects the arguments of each call.
+	 * @return void
+	 */
+	private function filter_button_text( &$received ) {
+		add_filter(
+			'openid-connect-generic-login-button-text',
+			function () use ( &$received ) {
+				$received[] = func_get_args();
+				return 'Filtered button text';
+			},
+			10,
+			5
+		);
+	}
+
+	/**
+	 * Test the shortcode passes its button_text attribute, and only that, to the button text filter.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_button_text_filter_receives_shortcode_text() {
+		$received = array();
+		$this->filter_button_text( $received );
+		OpenID_Connect_Generic_Login_Form::register( $this->create_settings_stub(), $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		$output = do_shortcode( '[openid_connect_generic_login_button button_text="Shortcode text"]' );
+
+		$this->assertSame( array( array( 'Shortcode text' ) ), $received );
+		$this->assertStringContainsString( '>Filtered button text</a>', $output );
+	}
+
+	/**
+	 * Test the button text filter receives the setting's text when the shortcode has no button_text.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_button_text_filter_receives_setting_text() {
+		$received = array();
+		$this->filter_button_text( $received );
+		OpenID_Connect_Generic_Login_Form::register( $this->create_settings_stub( array( 'login_button_text' => 'Setting text' ) ), $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		do_shortcode( '[openid_connect_generic_login_button]' );
+
+		$this->assertSame( array( array( 'Setting text' ) ), $received );
+	}
+
+	/**
+	 * Test the button text filter's result is the button text on the wp-login.php form.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_button_text_filter_applies_to_login_page() {
+		$received = array();
+		$this->filter_button_text( $received );
+		$login_form = $this->create_button_login_form( array( 'login_button_text' => 'Setting text' ) );
+
+		$output = $login_form->handle_login_page( '' );
+
+		$this->assertSame( array( array( 'Setting text' ) ), $received );
+		$this->assertStringContainsString( '>Filtered button text</a>', $output );
+	}
+
+	/**
+	 * Test the button text filter's result is the button text in the WooCommerce login form.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_button_text_filter_applies_to_woocommerce_login() {
+		$received = array();
+		$this->filter_button_text( $received );
+		$settings = $this->create_settings_stub( array( 'woocommerce_login' => 'start', 'login_button_text' => 'Setting text' ) );
+		OpenID_Connect_Generic_Login_Form::register( $settings, $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		ob_start();
+		do_action( 'woocommerce_login_form_start' );
+		$output = ob_get_clean();
+
+		$this->assertSame( array( array( 'Setting text' ) ), $received );
+		$this->assertStringContainsString( '>Filtered button text</a>', $output );
+	}
+
+	/**
+	 * Test the exact button markup, with and without an icon, so moving it into a template can be checked byte for byte.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_button_markup_is_unchanged() {
+		$login_form = $this->create_button_login_form( array( 'login_button_text' => 'Log <in> & "go"' ) );
+
+		$this->assertSame(
+			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
+			"\t" . '<a class="button button-large" href="https://idp.example.com/authorize">Log &lt;in&gt; &amp; &quot;go&quot;</a>' . "\n" .
+			'</div>',
+			$login_form->make_login_button()
+		);
+
+		$login_form = $this->create_button_login_form( array( 'login_button_icon' => 'https://site.example.com/icon.svg' ) );
+
+		$this->assertSame(
+			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
+			"\t" . '<a class="button button-large" href="https://idp.example.com/authorize"><span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>Login with OpenID Connect</a>' . "\n" .
+			'</div>',
+			$login_form->make_login_button()
+		);
+	}
+
+	/**
+	 * Register the login form and render the shortcode with the given attributes.
+	 *
+	 * @param string $attributes Shortcode attributes, as written in content.
+	 * @return string
+	 */
+	private function render_shortcode( $attributes = '' ) {
+		OpenID_Connect_Generic_Login_Form::register( $this->create_settings_stub(), $this->create_woocommerce_client_wrapper(), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+		return do_shortcode( '[openid_connect_generic_login_button' . $attributes . ']' );
+	}
+
+	/**
+	 * Test the shortcode shows the button to logged out visitors by default.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_shortcode_shows_button_to_logged_out_visitors() {
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode() );
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode( ' show_to="everyone"' ) );
+	}
+
+	/**
+	 * Test the shortcode hides the button from logged in users by default, and the button text filter doesn't run.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_shortcode_hides_button_from_logged_in_users_by_default() {
+		wp_set_current_user( self::factory()->user->create() );
+		$received = array();
+		$this->filter_button_text( $received );
+
+		$this->assertSame( '', $this->render_shortcode() );
+		$this->assertSame( '', $this->render_shortcode( ' show_to="logged-out"' ) );
+		$this->assertSame( '', $this->render_shortcode( ' show_to="Logged-Out"' ), 'Letter case is ignored' );
+		$this->assertSame( '', $this->render_shortcode( ' show_to=" logged-out "' ), 'Surrounding spaces are ignored' );
+		$this->assertSame( array(), $received, 'Nothing is rendered, so the button text is not filtered.' );
+	}
+
+	/**
+	 * Test show_to="everyone" shows the button to logged in users.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_shortcode_show_to_everyone_shows_button_to_logged_in_users() {
+		wp_set_current_user( self::factory()->user->create() );
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode( ' show_to="everyone"' ) );
+	}
+
+	/**
+	 * Test an unknown show_to value shows the button, so a typo never hides it.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_shortcode_unknown_show_to_shows_button() {
+		wp_set_current_user( self::factory()->user->create() );
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode( ' show_to="logged_out"' ) );
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode( ' show_to=""' ) );
+	}
+
+	/**
+	 * Test show_to applies to the shortcode only: the other placements and direct calls still render for logged in users.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_show_to_applies_to_shortcode_only() {
+		wp_set_current_user( self::factory()->user->create() );
+		$login_form = $this->create_button_login_form();
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $login_form->make_login_button(), 'Direct calls' );
+		$this->assertStringContainsString( 'openid-connect-login-button', $login_form->handle_login_page( '' ), 'wp-login.php' );
+
+		ob_start();
+		$login_form->print_login_button();
+		$this->assertStringContainsString( 'openid-connect-login-button', ob_get_clean(), 'WooCommerce' );
+	}
+
+	/**
+	 * Test the shortcode attributes filter can show the button to logged in users on every shortcode, and sees the shortcode's default.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_shortcode_attributes_filter_can_set_show_to() {
+		wp_set_current_user( self::factory()->user->create() );
+		$seen = array();
+		$callback = function ( $out ) use ( &$seen ) {
+			$seen[] = $out['show_to'];
+			$out['show_to'] = 'everyone';
+			return $out;
+		};
+		add_filter( 'shortcode_atts_openid_connect_generic_login_button', $callback );
+
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode() );
+		$this->assertStringContainsString( 'openid-connect-login-button', $this->render_shortcode( ' show_to="logged-out"' ) );
+		$this->assertSame( array( 'logged-out', 'logged-out' ), $seen );
+
+		remove_filter( 'shortcode_atts_openid_connect_generic_login_button', $callback );
+	}
+
+	/**
+	 * Test the shortcode attributes filter runs once per shortcode.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_shortcode_attributes_filter_runs_once() {
+		$calls = 0;
+		$callback = function ( $out ) use ( &$calls ) {
+			$calls++;
+			return $out;
+		};
+		add_filter( 'shortcode_atts_openid_connect_generic_login_button', $callback );
+
+		$this->render_shortcode();
+
+		$this->assertSame( 1, $calls );
+		remove_filter( 'shortcode_atts_openid_connect_generic_login_button', $callback );
+	}
+
+	/**
+	 * Test a subclass that replaces make_login_button() decides visibility itself, as it decides the rest of the button.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_subclass_button_replaces_show_to() {
+		wp_set_current_user( self::factory()->user->create() );
+		OpenID_Connect_Generic_Login_Form_Test_Subclass::register( $this->create_settings_stub(), $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class ), $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		$this->assertSame( 'subclass button', do_shortcode( '[openid_connect_generic_login_button]' ) );
+	}
+
+	/**
+	 * Test a button text filter that returns a non-string still renders, as text.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_button_text_filter_non_string_result() {
+		$login_form = $this->create_button_login_form();
+
+		add_filter( 'openid-connect-generic-login-button-text', fn () => 42 );
+		$this->assertStringContainsString( '">42</a>', $login_form->make_login_button() );
+		remove_all_filters( 'openid-connect-generic-login-button-text' );
+
+		add_filter( 'openid-connect-generic-login-button-text', '__return_null' );
+		$this->assertStringContainsString( '"></a>', $login_form->make_login_button() );
+	}
+
 }
 
 /**

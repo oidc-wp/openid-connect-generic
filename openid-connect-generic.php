@@ -811,6 +811,8 @@ class OpenID_Connect_Generic {
 						return self::$_instance->settings;
 					}
 				),
+				new \OpenIdConnectGeneric\View\ViewServiceProvider(),
+				new \OpenIdConnectGeneric\Login\LoginServiceProvider(),
 			)
 		);
 		$plugin->boot();

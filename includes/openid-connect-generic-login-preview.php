@@ -266,7 +266,7 @@ class OpenID_Connect_Generic_Login_Preview {
 		<body <?php body_class( 'openid-connect-generic--preview' ); ?>>
 			<main class="wp-site-blocks site-main">
 				<div class="entry-content" style="padding: 2em;">
-					<?php echo do_shortcode( '[openid_connect_generic_login_button]' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shortcode escapes its own output. ?>
+					<?php echo do_shortcode( '[openid_connect_generic_login_button show_to="everyone"]' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shortcode escapes its own output. ?>
 				</div>
 			</main>
 			<?php wp_footer(); ?>

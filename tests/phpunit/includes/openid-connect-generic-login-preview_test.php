@@ -328,6 +328,36 @@ class OpenID_Connect_Generic_Login_Preview_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The shortcode preview shows the button even if something logs the user back in after the preview starts.
+	 *
+	 * @group LoginPreviewTests
+	 */
+	public function test_shortcode_preview_shows_button_to_logged_in_user() {
+		$this->log_in( 'administrator' );
+		$plugin   = OpenID_Connect_Generic::instance();
+		$settings = $this->get_plugin_property( $plugin, 'settings' );
+		OpenID_Connect_Generic_Login_Form::register( $settings, $this->get_plugin_property( $plugin, 'client_wrapper' ), $this->get_plugin_property( $plugin, 'client' ) );
+
+		$preview = new class( $settings, 'shortcode' ) extends OpenID_Connect_Generic_Login_Preview {
+			/**
+			 * Don't end the test run.
+			 *
+			 * @return void
+			 */
+			protected function end_request() {}
+		};
+		$preview->start();
+		$this->log_in( 'administrator' );
+
+		ob_start();
+		$preview->render_shortcode_page();
+		$output = ob_get_clean();
+
+		$this->assertTrue( is_user_logged_in() );
+		$this->assertStringContainsString( 'openid-connect-login-button', $output );
+	}
+
+	/**
 	 * The preview's forms are marked so password managers leave them alone, and it has no password fields.
 	 *
 	 * @group LoginPreviewTests
