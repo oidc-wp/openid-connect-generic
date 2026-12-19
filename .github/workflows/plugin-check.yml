@@ -1,0 +1,51 @@
+name: Plugin Check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - 'develop'
+      - 'release/**'
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSION: '8.2'
+
+jobs:
+  plugin_check:
+    name: WordPress.org Plugin Check
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v7
+
+    - name: Setup PHP Environment
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      with:
+        php-version: ${{ env.PHP_VERSION }}
+        tools: composer
+
+    - name: Setup Node Environment
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: '.nvmrc'
+        cache: 'npm'
+
+    - name: NPM Install
+      run: npm ci
+
+    # The release build without its tag checks: production Composer packages, then the copy into dist/.
+    - name: Build the Plugin as Released
+      run: npx grunt clean shell:composer copy
+
+    # Fails on errors. Warnings are listed but don't fail the check.
+    - name: Run Plugin Check
+      uses: WordPress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
+      with:
+        build-dir: './dist'
+        slug: 'daggerhart-openid-connect-generic'
+        ignore-warnings: true
