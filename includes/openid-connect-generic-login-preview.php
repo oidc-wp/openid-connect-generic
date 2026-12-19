@@ -226,7 +226,7 @@ class OpenID_Connect_Generic_Login_Preview {
 	 */
 	public function print_preview_styles() {
 		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
-		$handle = 'openid-connect-preview';
+		$handle = 'daggerhart-openid-connect-generic-preview';
 		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
 		wp_add_inline_style( $handle, 'a,button,input,select,textarea,label,summary{pointer-events:none!important}' );
 		wp_print_styles( $handle );
@@ -265,7 +265,7 @@ class OpenID_Connect_Generic_Login_Preview {
 			<meta name="viewport" content="width=device-width, initial-scale=1">
 			<?php wp_head(); ?>
 		</head>
-		<body <?php body_class( 'openid-connect-preview' ); ?>>
+		<body <?php body_class( 'openid-connect-generic--preview' ); ?>>
 			<main class="wp-site-blocks site-main">
 				<div class="entry-content" style="padding: 2em;">
 					<?php echo do_shortcode( '[openid_connect_generic_login_button]' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shortcode escapes its own output. ?>

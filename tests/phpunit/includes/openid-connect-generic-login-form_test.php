@@ -282,6 +282,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		// Verify essential HTML structure.
 		$this->assertMatchesRegularExpression( '/<div[^>]*class="[^"]*openid-connect-login-button[^"]*"/', $output, 'Should have wrapper div with class' );
+		$this->assertStringContainsString( 'class="openid-connect-generic--login-button openid-connect-login-button"', $output, 'Wrapper keeps the deprecated class next to the new one' );
 		$this->assertMatchesRegularExpression( '/<a[^>]*class="[^"]*button button-large[^"]*"/', $output, 'Should have link with button classes' );
 		$this->assertMatchesRegularExpression( '/<a[^>]*href="https:\/\/[^"]+"/', $output, 'Should have href with https URL' );
 	}
@@ -346,7 +347,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$output = do_shortcode( '[openid_connect_generic_login_button button_text="Sign In"]' );
 
-		$this->assertMatchesRegularExpression( '/<a[^>]*><span class="openid-connect-login-button-icon" aria-hidden="true"><\/span>Sign In<\/a>/', $output );
+		$this->assertMatchesRegularExpression( '/<a[^>]*><span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"><\/span>Sign In<\/a>/', $output );
 
 		ob_start();
 		do_action( 'wp_footer' );
@@ -898,8 +899,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
-		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
-		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*openid-connect-login-divider/s', $output, 'Divider should be under the button' );
+		$this->assertStringContainsString( 'class="openid-connect-generic--woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*openid-connect-generic--login-divider/s', $output, 'Divider should be under the button' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_end' ) );
 	}
 
@@ -923,16 +924,16 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
-		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
-		$this->assertMatchesRegularExpression( '/openid-connect-login-divider.*openid-connect-login-button/s', $output, 'Divider should be above the button' );
+		$this->assertStringContainsString( 'class="openid-connect-generic--woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertMatchesRegularExpression( '/openid-connect-generic--login-divider.*openid-connect-login-button/s', $output, 'Divider should be above the button' );
 
 		ob_start();
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
-		$this->assertStringContainsString( '.openid-connect-login-divider', $styles );
-		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$this->assertStringContainsString( '.openid-connect-generic--login-divider', $styles );
+		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $styles, 'Default button styles' );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/id=[\'"]openid-connect-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
+		$this->assertMatchesRegularExpression( '/id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
 	}
 
@@ -1189,7 +1190,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
-		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertStringContainsString( 'class="openid-connect-generic--woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
 		$this->assertStringNotContainsString( 'woocommerce-form-login', $output, 'No username or password fields' );
 
@@ -1275,16 +1276,16 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$output = apply_filters( 'render_block_woocommerce/checkout', $block );
 
 		$this->assertMatchesRegularExpression( '/openid-connect-login-button.*wp-block-woocommerce-checkout/s', $output, 'Button above the block' );
-		$this->assertStringContainsString( 'class="openid-connect-woocommerce-login', $output, 'Targetable WooCommerce class' );
+		$this->assertStringContainsString( 'class="openid-connect-generic--woocommerce-login', $output, 'Targetable WooCommerce class' );
 		$this->assertStringContainsString( rawurlencode( home_url( '/checkout/' ) ), $output, 'Returns to checkout' );
 
 		ob_start();
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
-		$this->assertStringContainsString( ':where(.openid-connect-woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $styles, 'Default button styles' );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/id=[\'"]openid-connect-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
-		$this->assertStringContainsString( '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
+		$this->assertMatchesRegularExpression( '/id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
+		$this->assertStringContainsString( '.openid-connect-generic--checkout-login .openid-connect-generic--login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
 		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );

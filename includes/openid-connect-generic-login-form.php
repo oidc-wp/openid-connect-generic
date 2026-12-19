@@ -249,7 +249,7 @@ class OpenID_Connect_Generic_Login_Form {
 		$message = '<p>' . esc_html__( 'Returning customer?', 'daggerhart-openid-connect-generic' ) . '</p>';
 		$button  = $this->make_login_button( array( 'redirect_to' => wc_get_checkout_url() ) );
 
-		return wp_kses_post( '<div class="openid-connect-woocommerce-login openid-connect-checkout-login">' . $message . $button . '</div>' );
+		return wp_kses_post( '<div class="openid-connect-generic--woocommerce-login openid-connect-generic--checkout-login">' . $message . $button . '</div>' );
 	}
 
 	/**
@@ -487,7 +487,7 @@ class OpenID_Connect_Generic_Login_Form {
 		$icon_url = $this->settings->login_button_icon;
 		if ( ! empty( $icon_url ) ) {
 			$this->icon_used = true;
-			$icon = '<span class="openid-connect-login-button-icon" aria-hidden="true"></span>';
+			$icon = '<span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>';
 		}
 
 		$href = $this->client_wrapper->get_authentication_url(
@@ -503,7 +503,7 @@ class OpenID_Connect_Generic_Login_Form {
 		$href = esc_url( $href );
 
 		$login_button = sprintf(
-			'<div class="openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
+			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
 			"\t" . '<a class="button button-large" href="%1$s">%2$s%3$s</a>' . "\n" .
 			'</div>',
 			$href,
@@ -528,9 +528,9 @@ class OpenID_Connect_Generic_Login_Form {
 		$mask = 'url("' . $icon_url . '") center/contain no-repeat';
 
 		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
-		$handle = 'openid-connect-login-button-icon';
+		$handle = 'daggerhart-openid-connect-generic-login-button-icon';
 		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
-		wp_add_inline_style( $handle, '.openid-connect-login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}' );
+		wp_add_inline_style( $handle, '.openid-connect-login-button-icon,.openid-connect-generic--login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}' );
 		wp_print_styles( $handle );
 	}
 
@@ -545,13 +545,13 @@ class OpenID_Connect_Generic_Login_Form {
 	public function print_login_button() {
 		$this->woocommerce_button_used = true;
 
-		$divider = '<div class="openid-connect-login-divider"><span>' . esc_html__( 'or', 'daggerhart-openid-connect-generic' ) . '</span></div>';
+		$divider = '<div class="openid-connect-generic--login-divider"><span>' . esc_html__( 'or', 'daggerhart-openid-connect-generic' ) . '</span></div>';
 		$button  = $this->make_login_button( array( 'redirect_to' => get_permalink() ) );
 
 		// At the top of the form the divider goes under the button, at the bottom it goes above.
 		$output = 'woocommerce_login_form_start' === current_action() ? $button . $divider : $divider . $button;
 
-		echo wp_kses_post( '<div class="openid-connect-woocommerce-login">' . $output . '</div>' );
+		echo wp_kses_post( '<div class="openid-connect-generic--woocommerce-login">' . $output . '</div>' );
 	}
 
 	/**
@@ -573,13 +573,13 @@ class OpenID_Connect_Generic_Login_Form {
 		}
 
 		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
-		$handle = 'openid-connect-woocommerce-login';
+		$handle = 'daggerhart-openid-connect-generic-woocommerce-login';
 		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
 		wp_add_inline_style(
 			$handle,
-			':where(.openid-connect-woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
-			. '.openid-connect-checkout-login .openid-connect-login-button{text-align:left!important}'
-			. '.openid-connect-login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-login-divider::before,.openid-connect-login-divider::after{content:"";flex:1;border-top:1px solid #ddd}'
+			':where(.openid-connect-generic--woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
+			. '.openid-connect-generic--checkout-login .openid-connect-generic--login-button{text-align:left!important}'
+			. '.openid-connect-generic--login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-generic--login-divider::before,.openid-connect-generic--login-divider::after{content:"";flex:1;border-top:1px solid #ddd}'
 		);
 		wp_print_styles( $handle );
 	}
