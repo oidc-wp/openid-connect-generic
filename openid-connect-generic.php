@@ -803,7 +803,16 @@ class OpenID_Connect_Generic {
 	 * @return void
 	 */
 	private static function start_plugin() {
-		$plugin = new \OpenIdConnectGeneric\Plugin( array() );
+		$plugin = new \OpenIdConnectGeneric\Plugin(
+			array(
+				// The settings in effect are the running instance's, which the settings filter in init() may replace.
+				new \OpenIdConnectGeneric\Settings\SettingsServiceProvider(
+					static function () {
+						return self::$_instance->settings;
+					}
+				),
+			)
+		);
 		$plugin->boot();
 		self::$plugin = $plugin;
 	}
