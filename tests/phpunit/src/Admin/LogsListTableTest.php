@@ -142,7 +142,12 @@ class LogsListTableTest extends WP_UnitTestCase {
 	 * The user column names visitors, links users to their profile and names deleted users.
 	 */
 	public function test_user_column(): void {
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		// On multisite only super admins can edit other users, which the profile link needs.
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+		wp_set_current_user( $admin );
 		$userId = self::factory()->user->create( [ 'user_login' => 'logged.user' ] );
 		$table = $this->table();
 
@@ -467,10 +472,11 @@ class LogsListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The user list puts visitors first, then users by name.
+	 * The user list puts visitors first, then users by name in natural order.
 	 */
 	public function test_user_list_order(): void {
-		foreach ( [ 'zed', 'Amy', 'bob' ] as $login ) {
+		// Lowercase, because multisite lowercases logins when users are created.
+		foreach ( [ 'zed', 'user10', 'amy', 'user9' ] as $login ) {
 			$this->repository->insert( new LogEntry( 'login', 0, self::factory()->user->create( [ 'user_login' => $login ] ), '/', '' ) );
 		}
 		$this->repository->insert( new LogEntry( 'login', 0, 0, '/', '' ) );
@@ -482,7 +488,7 @@ class LogsListTableTest extends WP_UnitTestCase {
 		preg_match( '#<select name="log_user".*?</select>#s', (string) ob_get_clean(), $select );
 		preg_match_all( '#<option[^>]*>([^<]*)</option>#', $select[0], $labels );
 
-		$this->assertSame( [ 'All users', 'Visitors', 'Amy', 'bob', 'zed' ], $labels[1] );
+		$this->assertSame( [ 'All users', 'Visitors', 'amy', 'user9', 'user10', 'zed' ], $labels[1] );
 	}
 
 	/**
