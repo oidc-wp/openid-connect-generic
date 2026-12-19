@@ -138,6 +138,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 				return is_page( $public );
 			}
 		);
+		// go_to() unsets $pagenow, which later tests read.
 		$pagenow = $GLOBALS['pagenow'] ?? null;
 
 		try {
@@ -196,13 +197,14 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page the filter allows still has comments closed to logged out visitors.
+	 * A request the filter allows only skips the page redirect: comments, pings, trackbacks and the feed text stay private.
 	 */
-	public function test_allowed_page_keeps_comments_closed(): void {
+	public function test_allowed_request_only_skips_page_redirect(): void {
 		$page = self::factory()->post->create(
 			[
 				'post_type'      => 'page',
 				'comment_status' => 'open',
+				'ping_status'    => 'open',
 			]
 		);
 		wp_set_current_user( 0 );
@@ -210,6 +212,44 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->setRunningPrivacy( true );
 
 		$this->assertFalse( comments_open( $page ) );
+		$this->assertFalse( pings_open( $page ) );
+		$this->assertSame( 'Private site', $this->enforcer( true )->feedContent( 'Secret' ) );
+		$this->assertStringStartsWith( wp_login_url(), (string) $this->goToRedirect( add_query_arg( 'tb', '1', get_permalink( $page ) ) ) );
+
+		// Without privacy mode, the page's own settings stand.
+		$this->setRunningPrivacy( false );
+		$this->assertTrue( comments_open( $page ) );
+		$this->assertTrue( pings_open( $page ) );
+	}
+
+	/**
+	 * The running plugin's redirect asks the filter on template_redirect, where conditional tags describe the request.
+	 */
+	public function test_running_redirect_applies_filter_on_template_redirect(): void {
+		$public = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$private = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		wp_set_current_user( 0 );
+		$this->setRunningPrivacy( true );
+		add_filter( 'openid-connect-generic-private-site-allowed-public', fn ( $allowed ) => is_page( $public ) ? true : $allowed );
+		$stop = function ( string $location ): void {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+		$pagenow = $GLOBALS['pagenow'] ?? null;
+
+		try {
+			$this->go_to( get_permalink( $public ) );
+			do_action( 'template_redirect' );
+			$this->addToAssertionCount( 1 );
+
+			$this->go_to( get_permalink( $private ) );
+			$this->expectException( RuntimeException::class );
+			$this->expectExceptionMessageMatches( '/^' . preg_quote( wp_login_url(), '/' ) . '/' );
+			do_action( 'template_redirect' );
+		} finally {
+			$GLOBALS['pagenow'] = $pagenow;
+			$GLOBALS['wp_current_filter'] = [];
+		}
 	}
 
 	/**

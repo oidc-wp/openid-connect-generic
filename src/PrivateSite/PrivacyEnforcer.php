@@ -37,7 +37,7 @@ final class PrivacyEnforcer {
 		/**
 		 * Keep a request public while privacy mode is on, such as a page anyone may see.
 		 *
-		 * Runs on template_redirect, so conditional tags such as is_page() describe the request. Only true makes the request public, so a callback that returns anything else keeps the site private. It skips only the redirect to the login page: comments stay closed, and the REST API has its own filter.
+		 * Runs on template_redirect, so conditional tags such as is_page() describe the request. Only true makes the request public, so a callback that returns anything else keeps the site private. It skips only the redirect to the login page: comments and pings stay closed, trackback requests still go to log in, feeds the callback allows keep their "Private site" text, and the REST API has its own filter.
 		 *
 		 * @param bool $public Whether logged out visitors may see the request. Default false.
 		 */

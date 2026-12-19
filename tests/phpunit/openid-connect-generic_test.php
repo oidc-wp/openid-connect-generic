@@ -598,11 +598,7 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		add_filter( 'openid-connect-generic-private-site-allowed-public', '__return_true' );
 
-		try {
-			$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
-		} finally {
-			remove_filter( 'openid-connect-generic-private-site-allowed-public', '__return_true' );
-		}
+		$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
 
 	}
 
