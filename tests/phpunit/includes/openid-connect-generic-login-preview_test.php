@@ -323,7 +323,7 @@ class OpenID_Connect_Generic_Login_Preview_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'openid-connect-login-button', $output );
 		$this->assertStringContainsString( 'Preview text', $output );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/id=[\'"]daggerhart-openid-connect-generic-preview-inline-css[\'"]/', $output );
+		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-preview-css[\'"][^>]+assets\/css\/login-preview\.css/', $output );
 	}
 
 	/**

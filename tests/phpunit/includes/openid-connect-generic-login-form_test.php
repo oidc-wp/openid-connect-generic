@@ -34,6 +34,16 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Read one of the plugin's asset files, so tests can check the rules it ships.
+	 *
+	 * @param string $path Path under assets/.
+	 * @return string
+	 */
+	private function read_asset( $path ) {
+		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/assets/' . $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local file in a test.
+	}
+
+	/**
 	 * Create a test settings stub with specific values.
 	 *
 	 * @param array $values Settings values to set.
@@ -354,7 +364,8 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$styles = ob_get_clean();
 
 		$this->assertStringContainsString( 'mask:url("https://site.example.com/icon.svg") center/contain no-repeat', $styles );
-		$this->assertStringContainsString( 'background-color:currentColor', $styles );
+		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-login-button-icon-css[\'"][^>]+assets\/css\/login-button-icon\.css/', $styles, 'Static icon styles load from the stylesheet' );
+		$this->assertStringContainsString( 'background-color: currentColor', $this->read_asset( 'css/login-button-icon.css' ) );
 	}
 
 	/**
@@ -930,10 +941,11 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		ob_start();
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
-		$this->assertStringContainsString( '.openid-connect-generic--login-divider', $styles );
-		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$css = $this->read_asset( 'css/woocommerce-login.css' );
+		$this->assertStringContainsString( '.openid-connect-generic--login-divider', $css );
+		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $css, 'Default button styles' );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
+		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-css[\'"][^>]+assets\/css\/woocommerce-login\.css/', $styles, 'Printed through the styles API' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
 	}
 
@@ -1282,10 +1294,11 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		ob_start();
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
-		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $styles, 'Default button styles' );
+		$css = $this->read_asset( 'css/woocommerce-login.css' );
+		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $css, 'Default button styles' );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-inline-css[\'"]/', $styles, 'Printed through the styles API' );
-		$this->assertStringContainsString( '.openid-connect-generic--checkout-login .openid-connect-generic--login-button{text-align:left!important}', $styles, 'Checkout button left aligned' );
+		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-css[\'"][^>]+assets\/css\/woocommerce-login\.css/', $styles, 'Printed through the styles API' );
+		$this->assertMatchesRegularExpression( '/\.openid-connect-generic--checkout-login \.openid-connect-generic--login-button \{\s*text-align: left !important;/', $css, 'Checkout button left aligned' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
 		update_option( 'woocommerce_enable_checkout_login_reminder', 'no' );

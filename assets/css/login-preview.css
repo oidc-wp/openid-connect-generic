@@ -1,0 +1,14 @@
+/*
+ * Login preview, loaded only on the preview page.
+ */
+
+/* Links and forms in the preview can't be used. */
+a,
+button,
+input,
+select,
+textarea,
+label,
+summary {
+	pointer-events: none !important;
+}

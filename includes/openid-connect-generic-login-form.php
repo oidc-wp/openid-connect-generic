@@ -527,10 +527,10 @@ class OpenID_Connect_Generic_Login_Form {
 		}
 		$mask = 'url("' . $icon_url . '") center/contain no-repeat';
 
-		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
+		// The icon URL is set per site, so only the mask is added inline.
 		$handle = 'daggerhart-openid-connect-generic-login-button-icon';
-		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
-		wp_add_inline_style( $handle, '.openid-connect-login-button-icon,.openid-connect-generic--login-button-icon{display:inline-block;width:1.6em;height:1.6em;margin-right:0.5em;vertical-align:middle;background-color:currentColor;-webkit-mask:' . $mask . ';mask:' . $mask . '}' );
+		wp_register_style( $handle, plugin_dir_url( __DIR__ ) . 'assets/css/login-button-icon.css', array(), OpenID_Connect_Generic::VERSION );
+		wp_add_inline_style( $handle, '.openid-connect-login-button-icon,.openid-connect-generic--login-button-icon{-webkit-mask:' . $mask . ';mask:' . $mask . '}' );
 		wp_print_styles( $handle );
 	}
 
@@ -572,15 +572,8 @@ class OpenID_Connect_Generic_Login_Form {
 			return;
 		}
 
-		// Printed through the styles API rather than a literal tag (WordPress.org plugin review).
 		$handle = 'daggerhart-openid-connect-generic-woocommerce-login';
-		wp_register_style( $handle, false, array(), OpenID_Connect_Generic::VERSION );
-		wp_add_inline_style(
-			$handle,
-			':where(.openid-connect-generic--woocommerce-login) :where(.button){display:inline-block;padding:0.618em 1em;border:1px solid currentColor;border-radius:3px;line-height:1.2;font-weight:600;text-decoration:none;cursor:pointer}'
-			. '.openid-connect-generic--checkout-login .openid-connect-generic--login-button{text-align:left!important}'
-			. '.openid-connect-generic--login-divider{display:flex;align-items:center;gap:0.75em;margin:1.25em 0;color:#767676;font-size:0.9em}.openid-connect-generic--login-divider::before,.openid-connect-generic--login-divider::after{content:"";flex:1;border-top:1px solid #ddd}'
-		);
+		wp_register_style( $handle, plugin_dir_url( __DIR__ ) . 'assets/css/woocommerce-login.css', array(), OpenID_Connect_Generic::VERSION );
 		wp_print_styles( $handle );
 	}
 
