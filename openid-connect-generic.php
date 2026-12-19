@@ -674,17 +674,46 @@ class OpenID_Connect_Generic {
 	}
 
 	/**
+	 * Make classes available under other names, for any name that doesn't already exist.
+	 *
+	 * @param array<string, string> $aliases Alias class names, keyed by the class they stand for.
+	 *
+	 * @return void
+	 */
+	private static function alias_classes( $aliases ) {
+		foreach ( $aliases as $original => $alias ) {
+			if ( ! class_exists( $alias ) && class_exists( $original ) ) {
+				class_alias( $original, $alias );
+			}
+		}
+	}
+
+	/**
 	 * Instantiate the plugin and hook into WordPress.
 	 *
 	 * @return void
 	 */
 	public static function bootstrap() {
+		// Release builds carry php-jwt under the plugin's own namespace, so another plugin's copy can't replace it.
+		if ( file_exists( __DIR__ . '/vendor-prefixed/autoload.php' ) ) {
+			require_once __DIR__ . '/vendor-prefixed/autoload.php';
+		}
+
 		// Composer installs load dependencies through the project's autoloader instead.
 		if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
 			require_once __DIR__ . '/vendor/autoload.php';
 		}
 
-		if ( ! class_exists( \Firebase\JWT\JWT::class ) ) {
+		// Composer installs have no prefixed copy, so the project's single php-jwt is used under the prefixed names.
+		self::alias_classes(
+			array(
+				'Firebase\JWT\JWT' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT',
+				'Firebase\JWT\JWK' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK',
+				'Firebase\JWT\Key' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\Key',
+			)
+		);
+
+		if ( ! class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT::class ) ) {
 			add_action( 'admin_notices', array( __CLASS__, 'admin_notice_missing_dependencies' ) );
 			add_action( 'network_admin_notices', array( __CLASS__, 'admin_notice_missing_dependencies' ) );
 			return;

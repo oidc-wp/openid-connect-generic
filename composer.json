@@ -82,10 +82,12 @@
       "PHPCSStandards\\Composer\\Plugin\\Installers\\PHPCodeSniffer\\Plugin::run"
     ],
     "post-install-cmd": [
-      "@install-codestandards"
+      "@install-codestandards",
+      "@prefix-dependencies"
     ],
     "post-update-cmd": [
-      "@install-codestandards"
+      "@install-codestandards",
+      "@prefix-dependencies"
     ],
     "phpcs": "vendor/bin/phpcs",
     "phpcbf": "vendor/bin/phpcbf",
@@ -94,7 +96,8 @@
     "coverage": "@phpunit --coverage-text",
     "lint": "@phpcs --report=full",
     "lint-fix": "@phpcbf",
-    "analyze": "@phpstan analyze"
+    "analyze": "@phpstan analyze",
+    "prefix-dependencies": "@php scripts/prefix-dependencies.php"
   },
   "extra": {
     "wordpress-install-dir": "tools/local-env/wp",
@@ -109,6 +112,17 @@
         "type:wordpress-theme"
       ]
     },
-    "phpcodesniffer-search-depth": 5
+    "phpcodesniffer-search-depth": 5,
+    "strauss": {
+      "target_directory": "vendor-prefixed",
+      "namespace_prefix": "OpenIDConnectGeneric\\Vendor\\",
+      "classmap_prefix": "OpenIDConnectGeneric_Vendor_",
+      "constant_prefix": "OIDCG_VENDOR_",
+      "packages": [
+        "firebase/php-jwt"
+      ],
+      "update_call_sites": false,
+      "delete_vendor_packages": true
+    }
   }
 }

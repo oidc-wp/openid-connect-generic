@@ -46,6 +46,8 @@ module.exports = function (grunt) {
 					'!tests/**', '!scripts/**', '!phpunit.xml', '!phpunit.xml.dist', //unit testing
 					'!composer.lock', '!composer.phar', '!composer.json', //composer config files (vendor/ is included)
 					'!vendor/bin/**', //composer bin directory
+					'!vendor/composer/autoload_aliases.php', // Strauss's development-only aliases
+					'!bin/**', // Strauss, downloaded for the build
 					'!wordpress/**',
 					'!.*', '!**/*~', //hidden files
 					'!CHANGELOG.md',

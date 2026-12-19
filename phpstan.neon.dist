@@ -16,6 +16,7 @@ parameters:
       - scripts/
       - tests/
       - vendor/
+      - vendor-prefixed/
     analyseAndScan:
       - tools/
 
