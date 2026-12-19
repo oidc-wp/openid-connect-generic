@@ -177,6 +177,21 @@ final class LogRepository {
 	}
 
 	/**
+	 * The users of the stored entries, 0 being visitors, for filtering by user.
+	 *
+	 * @return int[]
+	 */
+	public function userIds(): array {
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return [];
+		}
+
+		$wpdb = $this->wpdb;
+
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT user_id FROM %i ORDER BY user_id', $this->tableName() ) ) );
+	}
+
+	/**
 	 * Remove every entry.
 	 */
 	public function clear(): void {

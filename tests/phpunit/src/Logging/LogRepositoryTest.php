@@ -178,6 +178,7 @@ class LogRepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( 4, $this->repository->count( new LogQuery() ) );
 		$this->assertSame( 2, $this->repository->count( new LogQuery( type: 'error', perPage: 1 ) ), 'The count ignores paging.' );
 		$this->assertSame( [ 'error', 'login' ], $this->repository->types() );
+		$this->assertSame( [ 0, 1, 2 ], $this->repository->userIds() );
 	}
 
 	/**
