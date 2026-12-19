@@ -287,6 +287,7 @@ class OpenID_Connect_Generic_Option_Logger_Test extends WP_UnitTestCase {
 	 */
 	public function test_get_logs_table_lists_newest_first_escaped() {
 
+		$this->setExpectedDeprecated( 'OpenID_Connect_Generic_Option_Logger::get_logs_table' );
 		$this->logger->log( 'older entry', 'older-type' );
 		$this->logger->log( '<script>newer</script>', 'newer-type' );
 

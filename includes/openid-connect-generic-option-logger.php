@@ -248,11 +248,15 @@ class OpenID_Connect_Generic_Option_Logger {
 	/**
 	 * Get a simple html table of all the logs.
 	 *
+	 * @deprecated 3.13.0 Removed in 4.0.0. Logs are shown on their own admin page, Settings > OpenID Connect Client > Logs.
+	 *
 	 * @param array $logs The array of log messages.
 	 *
 	 * @return string
 	 */
 	public function get_logs_table( $logs = array() ) {
+		_deprecated_function( __METHOD__, '3.13.0' );
+
 		if ( empty( $logs ) ) {
 			$logs = $this->get_logs();
 		}

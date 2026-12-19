@@ -828,6 +828,7 @@ class OpenID_Connect_Generic {
 				new \OpenIdConnectGeneric\Login\LoginServiceProvider(),
 				new \OpenIdConnectGeneric\PrivateSite\PrivateSiteServiceProvider(),
 				new \OpenIdConnectGeneric\Logging\LoggingServiceProvider(),
+				new \OpenIdConnectGeneric\Admin\AdminServiceProvider( self::VERSION ),
 			)
 		);
 		$plugin->boot();

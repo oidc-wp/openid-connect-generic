@@ -1,0 +1,33 @@
+/* Logs page: keep the data column wide and its printed values wrapping inside it. */
+.openid-connect-generic--logs .column-date {
+	width: 11em;
+}
+
+.openid-connect-generic--logs .column-type,
+.openid-connect-generic--logs .column-user,
+.openid-connect-generic--logs .column-processing_time {
+	width: 9em;
+}
+
+.openid-connect-generic--logs .column-uri code {
+	word-break: break-all;
+}
+
+.openid-connect-generic--logs .column-data {
+	width: 40%;
+}
+
+.openid-connect-generic--log-data summary {
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+
+.openid-connect-generic--log-data pre {
+	margin: 0.5em 0 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.openid-connect-generic--logs-clear {
+	margin-top: 1em;
+}

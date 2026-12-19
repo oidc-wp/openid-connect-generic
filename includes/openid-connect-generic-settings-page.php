@@ -960,6 +960,8 @@ class OpenID_Connect_Generic_Settings_Page {
 		<div class="wrap oidc-settings">
 			<h2><?php print esc_html( get_admin_page_title() ); ?></h2>
 			<?php
+			OpenID_Connect_Generic::container()->get( \OpenIdConnectGeneric\Admin\PageNav::class )->display( 'settings' );
+
 			// WordPress prints its settings notices before this page runs, so print the import's own.
 			if ( $discovery_submitted ) {
 				settings_errors( 'openid-connect-generic' );
@@ -1031,12 +1033,11 @@ class OpenID_Connect_Generic_Settings_Page {
 							print '</div>';
 						}
 
-						if ( 'logs' === $tab_id && $this->settings->enable_logging ) {
+						if ( 'logs' === $tab_id ) {
 							?>
-							<h2><?php esc_html_e( 'Logs', 'daggerhart-openid-connect-generic' ); ?></h2>
-							<div id="logger-table-wrapper">
-								<?php print wp_kses_post( $this->logger->get_logs_table() ); ?>
-							</div>
+							<p>
+								<a href="<?php print esc_url( \OpenIdConnectGeneric\Admin\LogsPage::url() ); ?>"><?php esc_html_e( 'View the logs', 'daggerhart-openid-connect-generic' ); ?></a>
+							</p>
 							<?php
 						}
 						?>
