@@ -123,9 +123,9 @@ class OpenID_Connect_Generic {
 	 * @var array<string, string>
 	 */
 	const VENDOR_CLASS_ALIASES = array(
-		'Firebase\JWT\JWT' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT',
-		'Firebase\JWT\JWK' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK',
-		'Firebase\JWT\Key' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\Key',
+		'Firebase\JWT\JWT' => 'OpenIdConnectGeneric\Vendor\Firebase\JWT\JWT',
+		'Firebase\JWT\JWK' => 'OpenIdConnectGeneric\Vendor\Firebase\JWT\JWK',
+		'Firebase\JWT\Key' => 'OpenIdConnectGeneric\Vendor\Firebase\JWT\Key',
 	);
 
 	/**
@@ -720,7 +720,7 @@ class OpenID_Connect_Generic {
 		// Composer installs have no prefixed copy, so the project's single php-jwt is used under the prefixed names.
 		self::alias_classes( self::VENDOR_CLASS_ALIASES );
 
-		if ( ! class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT::class ) ) {
+		if ( ! class_exists( \OpenIdConnectGeneric\Vendor\Firebase\JWT\JWT::class ) ) {
 			add_action( 'admin_notices', array( __CLASS__, 'admin_notice_missing_dependencies' ) );
 			add_action( 'network_admin_notices', array( __CLASS__, 'admin_notice_missing_dependencies' ) );
 			return;

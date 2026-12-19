@@ -394,6 +394,25 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The settings page loads its own stylesheet and script, and both files ship with the plugin.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_settings_page_enqueues_its_assets() {
+		$this->render_settings_page( $this->create_settings_page() );
+
+		$handle = 'daggerhart-openid-connect-generic-admin-settings';
+		$this->assertTrue( wp_style_is( $handle, 'enqueued' ), 'Stylesheet enqueued' );
+		$this->assertTrue( wp_script_is( $handle, 'enqueued' ), 'Script enqueued' );
+
+		$root = dirname( __DIR__, 3 );
+		foreach ( array( wp_styles()->registered[ $handle ]->src, wp_scripts()->registered[ $handle ]->src ) as $src ) {
+			$path = substr( $src, strlen( plugin_dir_url( $root . '/openid-connect-generic.php' ) ) );
+			$this->assertFileExists( $root . '/' . $path, "{$src} points to a file in the plugin" );
+		}
+	}
+
+	/**
 	 * Every tab's settings are in one form, so saving never clears the settings on other tabs.
 	 *
 	 * @group SettingsPageTests

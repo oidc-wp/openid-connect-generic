@@ -1,0 +1,37 @@
+/*
+ * Login button on the WooCommerce My Account and checkout login forms.
+ */
+
+/* A plain outlined button where the theme doesn't style one; :where() lets any theme rule win. */
+:where(.openid-connect-generic--woocommerce-login) :where(.button) {
+	display: inline-block;
+	padding: 0.618em 1em;
+	border: 1px solid currentColor;
+	border-radius: 3px;
+	line-height: 1.2;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+/* Left aligned under "Returning customer?"; the button wrapper centres it with an inline style. */
+.openid-connect-generic--checkout-login .openid-connect-generic--login-button {
+	text-align: left !important;
+}
+
+/* The "or" divider between the button and the login form. */
+.openid-connect-generic--login-divider {
+	display: flex;
+	align-items: center;
+	gap: 0.75em;
+	margin: 1.25em 0;
+	color: #767676;
+	font-size: 0.9em;
+}
+
+.openid-connect-generic--login-divider::before,
+.openid-connect-generic--login-divider::after {
+	content: "";
+	flex: 1;
+	border-top: 1px solid #ddd;
+}
