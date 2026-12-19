@@ -215,8 +215,9 @@ class LogsPageTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'Logging'        => 'On',
-				'Log Limit'      => '8',
+				'Logging'         => 'On',
+				'Verbose Logging' => 'Off',
+				'Log Limit'       => '8',
 				'Entries Stored' => '2 of 8 (25%)',
 				'Oldest Entry'   => '2023-11-14 22:13',
 				'Newest Entry'   => '2023-11-14 23:13',
@@ -233,8 +234,9 @@ class LogsPageTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			[
-				'Logging'        => 'Off',
-				'Log Limit'      => '10,000',
+				'Logging'         => 'Off',
+				'Verbose Logging' => 'Off',
+				'Log Limit'       => '10,000',
 				'Entries Stored' => '0 of 10,000 (0%)',
 				'Oldest Entry'   => '—',
 				'Newest Entry'   => '—',

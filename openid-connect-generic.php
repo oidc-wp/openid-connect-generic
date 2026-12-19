@@ -791,10 +791,11 @@ class OpenID_Connect_Generic {
 				'backchannel_logout'       => 0,
 				'enable_logging'           => 0,
 				'log_limit'                => 10000,
+				'verbose_logging'          => 0,
 			)
 		);
 
-		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', $settings->enable_logging, $settings->log_limit, true );
+		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', $settings->enable_logging, $settings->log_limit, true, $settings->verbose_logging );
 
 		$plugin = new static( $settings, $logger );
 

@@ -17,6 +17,18 @@ namespace OpenIdConnectGeneric\Logging;
 final class Logger implements LoggerInterface {
 
 	/**
+	 * Types of routine events, written only with verbose logging, so they don't push errors out of the log on a busy site.
+	 *
+	 * @var string[]
+	 */
+	public const VERBOSE_TYPES = [
+		'authentication-url-built',
+		'token-request',
+		'token-refresh',
+		'userinfo-request',
+	];
+
+	/**
 	 * Set up the logger.
 	 *
 	 * @param LogRepository   $repository  Where entries are stored.
@@ -45,7 +57,12 @@ final class Logger implements LoggerInterface {
 			return false;
 		}
 
-		$stored = $this->repository->insert( $this->entry( $data, $type, $processingTime, $time, $userId, $requestUri ) );
+		$entry = $this->entry( $data, $type, $processingTime, $time, $userId, $requestUri );
+		if ( ! $this->settings->isVerbose() && in_array( $entry->type, self::VERBOSE_TYPES, true ) ) {
+			return false;
+		}
+
+		$stored = $this->repository->insert( $entry );
 		$this->repository->prune( $this->settings->limit() );
 
 		return $stored;

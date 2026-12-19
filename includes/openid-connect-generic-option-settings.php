@@ -71,6 +71,7 @@ defined( 'ABSPATH' ) || exit;
  * @property bool $backchannel_logout       The flag to enable back-channel logout requests from the IDP.
  * @property bool $enable_logging           The flag to enable/disable logging.
  * @property int  $log_limit                The maximum number of log entries to keep.
+ * @property bool $verbose_logging          The flag to also log routine events.
  */
 class OpenID_Connect_Generic_Option_Settings {
 
@@ -127,6 +128,7 @@ class OpenID_Connect_Generic_Option_Settings {
 		'acr_values'                => 'OIDC_ACR_VALUES',
 		'enable_logging'            => 'OIDC_ENABLE_LOGGING',
 		'log_limit'                 => 'OIDC_LOG_LIMIT',
+		'verbose_logging'           => 'OIDC_VERBOSE_LOGGING',
 		'alternate_redirect_uri'    => 'OIDC_ALTERNATE_REDIRECT_URI',
 		'identity_key'              => 'OIDC_IDENTITY_KEY',
 		'identify_with_username'    => 'OIDC_IDENTIFY_WITH_USERNAME',

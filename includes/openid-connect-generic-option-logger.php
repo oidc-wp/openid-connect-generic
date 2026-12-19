@@ -47,6 +47,13 @@ class OpenID_Connect_Generic_Option_Logger {
 	protected $log_limit = 10000;
 
 	/**
+	 * Whether routine events are logged too.
+	 *
+	 * @var bool
+	 */
+	protected $verbose_logging = false;
+
+	/**
 	 * Whether or not logging is enabled.
 	 *
 	 * @var bool
@@ -67,8 +74,9 @@ class OpenID_Connect_Generic_Option_Logger {
 	 * @param bool|TRUE|null $logging_enabled      Whether logging is enabled.
 	 * @param int|null       $log_limit            The log entry limit.
 	 * @param bool           $plugin_internal      Whether the plugin itself builds the logger, which raises no deprecation notice.
+	 * @param bool|null      $verbose_logging      Whether routine events are logged too.
 	 */
-	public function __construct( $default_message_type = null, $logging_enabled = null, $log_limit = null, $plugin_internal = false ) {
+	public function __construct( $default_message_type = null, $logging_enabled = null, $log_limit = null, $plugin_internal = false, $verbose_logging = null ) {
 		if ( ! $plugin_internal ) {
 			_deprecated_class( __CLASS__, '3.13.0' );
 		}
@@ -80,6 +88,9 @@ class OpenID_Connect_Generic_Option_Logger {
 		}
 		if ( ! is_null( $log_limit ) ) {
 			$this->log_limit = intval( $log_limit );
+		}
+		if ( ! is_null( $verbose_logging ) ) {
+			$this->verbose_logging = boolval( $verbose_logging );
 		}
 	}
 
@@ -206,8 +217,9 @@ class OpenID_Connect_Generic_Option_Logger {
 			new \OpenIdConnectGeneric\Logging\LoggingSettings(
 				new \OpenIdConnectGeneric\Settings\ArraySettingsReader(
 					array(
-						'enable_logging' => $this->logging_enabled,
-						'log_limit'      => $this->log_limit,
+						'enable_logging'  => $this->logging_enabled,
+						'log_limit'       => $this->log_limit,
+						'verbose_logging' => $this->verbose_logging,
 					)
 				)
 			),

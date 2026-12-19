@@ -39,6 +39,13 @@ final class LoggingSettings {
 	}
 
 	/**
+	 * Whether routine events, which add many entries on a busy site, are written too.
+	 */
+	public function isVerbose(): bool {
+		return (bool) $this->settings->get( 'verbose_logging' );
+	}
+
+	/**
 	 * How many of the newest entries are kept; zero or less keeps none.
 	 */
 	public function limit(): int {

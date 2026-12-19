@@ -254,6 +254,10 @@ final class LogsPage {
 				'value' => $this->settings->isEnabled() ? __( 'On', 'daggerhart-openid-connect-generic' ) : __( 'Off', 'daggerhart-openid-connect-generic' ),
 			],
 			[
+				'label' => __( 'Verbose Logging', 'daggerhart-openid-connect-generic' ),
+				'value' => $this->settings->isVerbose() ? __( 'On', 'daggerhart-openid-connect-generic' ) : __( 'Off', 'daggerhart-openid-connect-generic' ),
+			],
+			[
 				'label' => __( 'Log Limit', 'daggerhart-openid-connect-generic' ),
 				'value' => number_format_i18n( $limit ),
 			],

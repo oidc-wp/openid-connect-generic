@@ -35,4 +35,13 @@ class LoggingSettingsTest extends WP_UnitTestCase {
 		$this->assertSame( 0, ( new LoggingSettings( new ArraySettingsReader( [ 'log_limit' => 0 ] ) ) )->limit() );
 		$this->assertSame( 10000, ( new LoggingSettings( new ArraySettingsReader( [] ) ) )->limit() );
 	}
+
+	/**
+	 * Verbose logging is off unless set.
+	 */
+	public function test_is_verbose(): void {
+		$this->assertTrue( ( new LoggingSettings( new ArraySettingsReader( [ 'verbose_logging' => '1' ] ) ) )->isVerbose() );
+		$this->assertFalse( ( new LoggingSettings( new ArraySettingsReader( [ 'verbose_logging' => 0 ] ) ) )->isVerbose() );
+		$this->assertFalse( ( new LoggingSettings( new ArraySettingsReader( [] ) ) )->isVerbose() );
+	}
 }

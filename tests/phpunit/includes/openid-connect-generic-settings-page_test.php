@@ -458,7 +458,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			'users'      => array( 'identity_key', 'identify_with_username', 'link_existing_users', 'link_unverified_users', 'create_if_does_not_exist', 'nickname_key', 'email_format', 'displayname_format', 'redirect_user_back', 'token_refresh_enable', 'backchannel_logout', 'redirect_on_logout' ),
 			'privacy'    => array( 'enforce_privacy' ),
 			'advanced'   => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce', 'no_sslverify', 'allow_internal_idp' ),
-			'logs'       => array( 'enable_logging', 'log_limit' ),
+			'logs'       => array( 'enable_logging', 'log_limit', 'verbose_logging' ),
 		);
 
 		foreach ( $expected as $tab => $keys ) {
@@ -709,6 +709,8 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertSame( 'checkbox', $received['enable_logging']['type'] );
 		$this->assertSame( 'log_settings', $received['log_limit']['section'] );
 		$this->assertSame( 'number', $received['log_limit']['type'] );
+		$this->assertSame( 'log_settings', $received['verbose_logging']['section'] );
+		$this->assertSame( 'checkbox', $received['verbose_logging']['type'] );
 		$keys = array_keys( $received );
 		$this->assertSame( array( 'enable_logging', 'log_limit' ), array_slice( $keys, array_search( 'enable_logging', $keys, true ), 2 ), 'Logging settings stay together, in order.' );
 		$this->assertStringContainsString( 'Filtered Log Limit', $this->get_tab_panel( $output, 'logs' ) );

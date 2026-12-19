@@ -794,6 +794,12 @@ class OpenID_Connect_Generic_Settings_Page {
 				'description' => __( 'How many of the newest log entries to keep. Older entries are removed as new ones are added.', 'daggerhart-openid-connect-generic' ),
 				'type'        => 'number',
 			),
+			'verbose_logging'   => array(
+				'title'       => __( 'Verbose Logging', 'daggerhart-openid-connect-generic' ),
+				'label'       => __( 'Also log routine events', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'Adds an entry each time a login URL is built and for every token, token refresh and user info request. On a busy site these can fill the log and push out errors, so turn this on only while troubleshooting.', 'daggerhart-openid-connect-generic' ),
+				'type'        => 'checkbox',
+			),
 		);
 
 		// A setting an OIDC_* constant sets can't be changed here, so its field is disabled and says which constant sets it.
@@ -826,7 +832,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			'authorization_settings' => array( 'enforce_privacy' ),
 			'advanced_settings'      => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce' ),
 			'development_settings'   => array( 'no_sslverify', 'allow_internal_idp' ),
-			'log_settings'           => array( 'enable_logging', 'log_limit' ),
+			'log_settings'           => array( 'enable_logging', 'log_limit', 'verbose_logging' ),
 		);
 	}
 
