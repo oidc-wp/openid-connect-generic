@@ -642,7 +642,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The privacy setting says what it doesn't cover, and lists what it makes private after its description.
+	 * The privacy setting says it isn't a security feature and what it doesn't cover, then lists what it makes private under its own intro.
 	 *
 	 * @group SettingsPageTests
 	 */
@@ -651,7 +651,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 
 		$this->assertSame(
 			1,
-			preg_match( '/id="enforce_privacy".*?<p class="description">\s*This is a simple privacy feature.*?<\/p>\s*<ul class="description openid-connect-generic--field-list">(.*?)<\/ul>/s', $output, $matches )
+			preg_match( '/id="enforce_privacy".*?<p class="description">\s*A simple privacy option for sites with basic needs, not a security feature.*?<\/p>\s*<p class="description">For visitors who aren&#039;t logged in:<\/p>\s*<ul class="description openid-connect-generic--field-list">(.*?)<\/ul>/s', $output, $matches )
 		);
 		$this->assertSame( 3, substr_count( $matches[1], '<li>' ) );
 		foreach ( array( 'Pages and feeds send them to log in first.', 'The REST API refuses their requests.', 'XML-RPC pingbacks are turned off.' ) as $item ) {
@@ -661,12 +661,13 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A field's list items are shown as text, so markup added through the fields filter is escaped, and items that aren't text are skipped.
+	 * A field's list intro and items are shown as text, so markup added through the fields filter is escaped, and items that aren't text are skipped.
 	 *
 	 * @group SettingsPageTests
 	 */
 	public function test_field_list_items_are_escaped() {
 		$callback = function ( $fields ) {
+			$fields['enforce_privacy']['list_intro'] = '<i>intro</i>';
 			$fields['enforce_privacy']['list'] = array( '<b>bold</b>', array( 'not text' ), 42 );
 			return $fields;
 		};
@@ -680,6 +681,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<li>&lt;b&gt;bold&lt;/b&gt;</li>', $output );
 		$this->assertStringContainsString( '<li>42</li>', $output );
+		$this->assertStringContainsString( '<p class="description">&lt;i&gt;intro&lt;/i&gt;</p>', $output );
 		$this->assertStringNotContainsString( 'Array', $output );
 	}
 
