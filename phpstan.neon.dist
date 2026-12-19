@@ -18,6 +18,8 @@ parameters:
       - vendor/
       - vendor-prefixed/
     analyseAndScan:
+      # The release build copies the plugin's own classes here; scanning it reads stale copies.
+      - dist/ (?)
       - tools/
 
   dynamicConstantNames:
