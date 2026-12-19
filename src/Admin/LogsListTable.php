@@ -45,6 +45,25 @@ final class LogsListTable extends \WP_List_Table {
 	private const INLINE_TEXT_LENGTH = 80;
 
 	/**
+	 * Above this many users in the log, the user filter is a text field instead of a list.
+	 */
+	public const USER_SELECT_LIMIT = 100;
+
+	/**
+	 * The user filter's text when it named no user, for the empty table's message.
+	 *
+	 * @var string|null
+	 */
+	private ?string $unmatchedUser = null;
+
+	/**
+	 * The query the request asked for, worked out once per page.
+	 *
+	 * @var LogQuery|null
+	 */
+	private ?LogQuery $query = null;
+
+	/**
 	 * Set up the table.
 	 *
 	 * @param LogRepository $repository Where the entries are stored.
@@ -71,7 +90,7 @@ final class LogsListTable extends \WP_List_Table {
 	 */
 	public static function queryFromRequest( array $request, int $perPage ): LogQuery {
 		$type = isset( $request[ self::TYPE_ARG ] ) && is_string( $request[ self::TYPE_ARG ] ) ? sanitize_text_field( $request[ self::TYPE_ARG ] ) : '';
-		$user = isset( $request[ self::USER_ARG ] ) && is_string( $request[ self::USER_ARG ] ) && ctype_digit( $request[ self::USER_ARG ] ) ? (int) $request[ self::USER_ARG ] : null;
+		$user = isset( $request[ self::USER_ARG ] ) && is_string( $request[ self::USER_ARG ] ) ? self::userFilter( $request[ self::USER_ARG ] ) : null;
 		// Not sanitize_text_field(): it strips percent-encoded octets, which logged addresses are full of. The term is only ever a prepared LIKE value.
 		$search = isset( $request['s'] ) && is_string( $request['s'] ) ? trim( $request['s'] ) : '';
 		$page = isset( $request['paged'] ) && is_scalar( $request['paged'] ) ? max( 1, absint( $request['paged'] ) ) : 1;
@@ -89,12 +108,51 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
+	 * The user a user filter names: an ID (0 for visitors), a login or an email.
+	 *
+	 * @param string $filter The filter's text.
+	 *
+	 * @return int|null The user's ID, -1 when the text names no user (so nothing matches), or null for no filter.
+	 */
+	public static function userFilter( string $filter ): ?int {
+		$filter = trim( $filter );
+		if ( $filter === '' ) {
+			return null;
+		}
+		if ( ctype_digit( $filter ) ) {
+			return (int) $filter;
+		}
+
+		$user = get_user_by( 'login', $filter );
+		if ( ! $user && is_email( $filter ) ) {
+			$user = get_user_by( 'email', $filter );
+		}
+
+		return $user ? $user->ID : -1;
+	}
+
+	/**
+	 * The query the request asks for, worked out on first use: the user filter can mean looking a user up.
+	 */
+	private function requestQuery(): LogQuery {
+		if ( $this->query === null ) {
+			// Read-only filters and paging, like core's list tables.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$this->query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
+		}
+
+		return $this->query;
+	}
+
+	/**
 	 * Load the page of entries the request asks for.
 	 */
 	public function prepare_items(): void {
 		// Read-only filters and paging, like core's list tables.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
+		$request = wp_unslash( $_GET );
+		$query = $this->requestQuery();
+		$this->unmatchedUser = $query->userId === -1 ? trim( (string) $request[ self::USER_ARG ] ) : null;
 
 		$total = $this->repository->count( $query );
 
@@ -143,6 +201,12 @@ final class LogsListTable extends \WP_List_Table {
 	 * The message shown when no entry matches.
 	 */
 	public function no_items(): void {
+		if ( $this->unmatchedUser !== null ) {
+			/* translators: %s: what was typed in the user filter. */
+			echo esc_html( sprintf( __( 'No user matches "%s".', 'daggerhart-openid-connect-generic' ), $this->unmatchedUser ) );
+			return;
+		}
+
 		esc_html_e( 'No log entries found.', 'daggerhart-openid-connect-generic' );
 	}
 
@@ -180,14 +244,23 @@ final class LogsListTable extends \WP_List_Table {
 	 * @param LogEntry $item The entry.
 	 */
 	public function column_user( LogEntry $item ): string {
-		if ( $item->userId === 0 ) {
+		return $this->userName( $item->userId ) . $this->onlyUserAction( $item->userId );
+	}
+
+	/**
+	 * Who the entry was logged for, linked to their profile when they still exist.
+	 *
+	 * @param int $userId The user, or 0 for a visitor.
+	 */
+	private function userName( int $userId ): string {
+		if ( $userId === 0 ) {
 			return '<em class="openid-connect-generic--log-visitor">' . esc_html__( 'Visitor', 'daggerhart-openid-connect-generic' ) . '</em>';
 		}
 
-		$user = get_userdata( $item->userId );
+		$user = get_userdata( $userId );
 		if ( ! $user ) {
 			/* translators: %d: the ID of a user who no longer exists. */
-			return esc_html( sprintf( __( 'Deleted user #%d', 'daggerhart-openid-connect-generic' ), $item->userId ) );
+			return esc_html( sprintf( __( 'Deleted user #%d', 'daggerhart-openid-connect-generic' ), $userId ) );
 		}
 
 		$link = get_edit_user_link( $user->ID );
@@ -196,6 +269,22 @@ final class LogsListTable extends \WP_List_Table {
 		}
 
 		return sprintf( '<a href="%s">%s</a>', esc_url( $link ), esc_html( $user->user_login ) );
+	}
+
+	/**
+	 * A row action that narrows the table to the entry's user, keeping the other filters, unless it already is.
+	 *
+	 * @param int $userId The user, or 0 for visitors.
+	 */
+	private function onlyUserAction( int $userId ): string {
+		if ( $this->requestQuery()->userId === $userId ) {
+			return '';
+		}
+
+		$label = $userId === 0 ? __( 'Only visitors', 'daggerhart-openid-connect-generic' ) : __( 'Only this user', 'daggerhart-openid-connect-generic' );
+		$url = add_query_arg( self::USER_ARG, (string) $userId, remove_query_arg( 'paged' ) );
+
+		return sprintf( '<div class="row-actions"><a href="%s">%s</a></div>', esc_url( $url ), esc_html( $label ) );
 	}
 
 	/**
@@ -371,41 +460,65 @@ final class LogsListTable extends \WP_List_Table {
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
+		$request = wp_unslash( $_GET );
+		$query = $this->requestQuery();
 		$userIds = $this->repository->userIds();
-		// One query for every user the filter names, instead of one each.
+		$typed = isset( $request[ self::USER_ARG ] ) && is_string( $request[ self::USER_ARG ] ) ? trim( $request[ self::USER_ARG ] ) : '';
+
+		$this->renderer->display(
+			'Admin/logs-filters',
+			[
+				'type_arg'      => self::TYPE_ARG,
+				'types'         => $this->repository->types(),
+				'selected_type' => $query->type,
+				'user_arg'      => self::USER_ARG,
+				'user_options'  => count( $userIds ) > self::USER_SELECT_LIMIT ? null : $this->userOptions( $userIds, $query->userId ),
+				'user_text'     => $typed,
+			]
+		);
+	}
+
+	/**
+	 * The user filter's choices: visitors first, then users by name.
+	 *
+	 * @param int[]    $userIds  The users in the log, 0 being visitors.
+	 * @param int|null $selected The user being filtered by.
+	 *
+	 * @return list<array{value: string, label: string, selected: bool}>
+	 */
+	private function userOptions( array $userIds, ?int $selected ): array {
+		// One query for every user the list names, instead of one each.
 		cache_users( array_filter( $userIds ) );
-		?>
-		<div class="alignleft actions">
-			<label class="screen-reader-text" for="openid-connect-generic-log-type"><?php esc_html_e( 'Filter by type', 'daggerhart-openid-connect-generic' ); ?></label>
-			<select name="<?php echo esc_attr( self::TYPE_ARG ); ?>" id="openid-connect-generic-log-type">
-				<option value=""><?php esc_html_e( 'All types', 'daggerhart-openid-connect-generic' ); ?></option>
-				<?php foreach ( $this->repository->types() as $type ) : ?>
-					<option value="<?php echo esc_attr( $type ); ?>" <?php selected( $query->type, $type ); ?>><?php echo esc_html( $type ); ?></option>
-				<?php endforeach; ?>
-			</select>
-			<label class="screen-reader-text" for="openid-connect-generic-log-user"><?php esc_html_e( 'Filter by user', 'daggerhart-openid-connect-generic' ); ?></label>
-			<select name="<?php echo esc_attr( self::USER_ARG ); ?>" id="openid-connect-generic-log-user">
-				<option value=""><?php esc_html_e( 'All users', 'daggerhart-openid-connect-generic' ); ?></option>
-				<?php foreach ( $userIds as $userId ) : ?>
-					<option value="<?php echo esc_attr( (string) $userId ); ?>" <?php selected( $query->userId, $userId ); ?>><?php echo esc_html( $this->userLabel( $userId ) ); ?></option>
-				<?php endforeach; ?>
-			</select>
-			<?php submit_button( __( 'Filter', 'daggerhart-openid-connect-generic' ), '', 'filter_action', false ); ?>
-		</div>
-		<?php
+
+		$users = [];
+		foreach ( $userIds as $userId ) {
+			if ( $userId !== 0 ) {
+				$users[ $userId ] = $this->userLabel( $userId );
+			}
+		}
+		uasort( $users, 'strnatcasecmp' );
+		if ( in_array( 0, $userIds, true ) ) {
+			$users = [ 0 => __( 'Visitors', 'daggerhart-openid-connect-generic' ) ] + $users;
+		}
+
+		$options = [];
+		foreach ( $users as $userId => $label ) {
+			$options[] = [
+				'value'    => (string) $userId,
+				'label'    => $label,
+				'selected' => $selected === $userId,
+			];
+		}
+
+		return $options;
 	}
 
 	/**
 	 * A user's name in the user filter.
 	 *
-	 * @param int $userId The user, or 0 for visitors.
+	 * @param int $userId The user.
 	 */
 	private function userLabel( int $userId ): string {
-		if ( $userId === 0 ) {
-			return __( 'Visitors', 'daggerhart-openid-connect-generic' );
-		}
-
 		$user = get_userdata( $userId );
 
 		/* translators: %d: the ID of a user who no longer exists. */

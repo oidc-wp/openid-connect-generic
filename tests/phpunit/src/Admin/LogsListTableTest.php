@@ -80,8 +80,9 @@ class LogsListTableTest extends WP_UnitTestCase {
 			'user'                     => [ [ 'log_user' => '7' ], new LogQuery( userId: 7, perPage: 10 ) ],
 			'visitors'                 => [ [ 'log_user' => '0' ], new LogQuery( userId: 0, perPage: 10 ) ],
 			'empty user'               => [ [ 'log_user' => '' ], new LogQuery( perPage: 10 ) ],
-			'negative user'            => [ [ 'log_user' => '-1' ], new LogQuery( perPage: 10 ) ],
-			'user that is not a number' => [ [ 'log_user' => '7abc' ], new LogQuery( perPage: 10 ) ],
+			'negative user'            => [ [ 'log_user' => '-1' ], new LogQuery( userId: -1, perPage: 10 ) ],
+			'unknown login'            => [ [ 'log_user' => '7abc' ], new LogQuery( userId: -1, perPage: 10 ) ],
+			'blank user'               => [ [ 'log_user' => '  ' ], new LogQuery( perPage: 10 ) ],
 			'search'                   => [ [ 's' => '  state  ' ], new LogQuery( search: 'state', perPage: 10 ) ],
 			'encoded search'           => [ [ 's' => 'redirect_uri=https%3A%2F%2Fexample.com' ], new LogQuery( search: 'redirect_uri=https%3A%2F%2Fexample.com', perPage: 10 ) ],
 			'blank search'             => [ [ 's' => '   ' ], new LogQuery( perPage: 10 ) ],
@@ -145,12 +146,12 @@ class LogsListTableTest extends WP_UnitTestCase {
 		$userId = self::factory()->user->create( [ 'user_login' => 'logged.user' ] );
 		$table = $this->table();
 
-		$this->assertSame( '<em class="openid-connect-generic--log-visitor">Visitor</em>', $table->column_user( new LogEntry( 'x', 0, 0, '/', '' ) ) );
-		$this->assertSame(
-			'<a href="' . esc_url( get_edit_user_link( $userId ) ) . '">logged.user</a>',
+		$this->assertStringStartsWith( '<em class="openid-connect-generic--log-visitor">Visitor</em><div class="row-actions">', $table->column_user( new LogEntry( 'x', 0, 0, '/', '' ) ) );
+		$this->assertStringStartsWith(
+			'<a href="' . esc_url( get_edit_user_link( $userId ) ) . '">logged.user</a><div class="row-actions">',
 			$table->column_user( new LogEntry( 'x', 0, $userId, '/', '' ) )
 		);
-		$this->assertSame( 'Deleted user #999999', $table->column_user( new LogEntry( 'x', 0, 999999, '/', '' ) ) );
+		$this->assertStringStartsWith( 'Deleted user #999999<div class="row-actions">', $table->column_user( new LogEntry( 'x', 0, 999999, '/', '' ) ) );
 	}
 
 	/**
@@ -160,7 +161,7 @@ class LogsListTableTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$userId = self::factory()->user->create( [ 'user_login' => 'plain' ] );
 
-		$this->assertSame( 'plain', $this->table()->column_user( new LogEntry( 'x', 0, $userId, '/', '' ) ) );
+		$this->assertStringStartsWith( 'plain<div class="row-actions">', $this->table()->column_user( new LogEntry( 'x', 0, $userId, '/', '' ) ) );
 	}
 
 	/**
@@ -409,6 +410,98 @@ class LogsListTableTest extends WP_UnitTestCase {
 
 		$this->assertSame( [ 'log_time', 'type', 'user', 'details' ], array_keys( $table->get_columns() ) );
 		$this->assertSame( 'log_time', $table->get_column_info()[3] );
+	}
+
+	/**
+	 * The user filter takes an ID, 0 for visitors, a login or an email; text that names no user matches nothing.
+	 */
+	public function test_user_filter(): void {
+		$userId = self::factory()->user->create(
+			[
+				'user_login' => 'someone',
+				'user_email' => 'someone@example.com',
+			]
+		);
+
+		$this->assertSame( $userId, LogsListTable::userFilter( (string) $userId ) );
+		$this->assertSame( 0, LogsListTable::userFilter( '0' ) );
+		$this->assertSame( $userId, LogsListTable::userFilter( ' someone ' ) );
+		$this->assertSame( $userId, LogsListTable::userFilter( 'someone@example.com' ) );
+		$this->assertSame( -1, LogsListTable::userFilter( 'nobody' ) );
+		$this->assertNull( LogsListTable::userFilter( '' ) );
+	}
+
+	/**
+	 * A user filter that names no user says so instead of the usual empty message.
+	 */
+	public function test_unmatched_user_message(): void {
+		$this->repository->insert( new LogEntry( 'login', 0, 0, '/', '' ) );
+		$_GET = [ 'log_user' => 'no<body>' ];
+
+		$table = $this->table();
+		$table->prepare_items();
+		ob_start();
+		$table->no_items();
+
+		$this->assertSame( [], $table->items );
+		$this->assertSame( 'No user matches &quot;no&lt;body&gt;&quot;.', ob_get_clean() );
+	}
+
+	/**
+	 * Each row can narrow the table to its user, keeping the other filters and starting from the first page; the action is left out when the table already shows only that user.
+	 */
+	public function test_only_this_user_action(): void {
+		$_SERVER['REQUEST_URI'] = '/wp-admin/options-general.php?page=openid-connect-generic-logs&log_type=error&paged=3';
+		$_GET = [
+			'page'     => 'openid-connect-generic-logs',
+			'log_type' => 'error',
+			'paged'    => '3',
+		];
+
+		$cell = $this->table()->column_user( new LogEntry( 'x', 0, 7, '/', '' ) );
+		$this->assertStringContainsString( '<div class="row-actions"><a href="/wp-admin/options-general.php?page=openid-connect-generic-logs&#038;log_type=error&#038;log_user=7">Only this user</a></div>', $cell );
+		$this->assertStringContainsString( '>Only visitors</a>', $this->table()->column_user( new LogEntry( 'x', 0, 0, '/', '' ) ) );
+
+		$_GET['log_user'] = '7';
+		$this->assertStringNotContainsString( 'row-actions', $this->table()->column_user( new LogEntry( 'x', 0, 7, '/', '' ) ) );
+	}
+
+	/**
+	 * The user list puts visitors first, then users by name.
+	 */
+	public function test_user_list_order(): void {
+		foreach ( [ 'zed', 'Amy', 'bob' ] as $login ) {
+			$this->repository->insert( new LogEntry( 'login', 0, self::factory()->user->create( [ 'user_login' => $login ] ), '/', '' ) );
+		}
+		$this->repository->insert( new LogEntry( 'login', 0, 0, '/', '' ) );
+
+		$table = $this->table();
+		$table->prepare_items();
+		ob_start();
+		$table->display();
+		preg_match( '#<select name="log_user".*?</select>#s', (string) ob_get_clean(), $select );
+		preg_match_all( '#<option[^>]*>([^<]*)</option>#', $select[0], $labels );
+
+		$this->assertSame( [ 'All users', 'Visitors', 'Amy', 'bob', 'zed' ], $labels[1] );
+	}
+
+	/**
+	 * Above the list limit, the user filter is a text field holding what was typed.
+	 */
+	public function test_user_text_field_above_limit(): void {
+		for ( $userId = 1; $userId <= LogsListTable::USER_SELECT_LIMIT + 1; $userId++ ) {
+			$this->repository->insert( new LogEntry( 'login', 0, $userId, '/', '' ) );
+		}
+		$_GET = [ 'log_user' => 'some"one' ];
+
+		$table = $this->table();
+		$table->prepare_items();
+		ob_start();
+		$table->display();
+		$output = (string) ob_get_clean();
+
+		$this->assertStringNotContainsString( '<select name="log_user"', $output );
+		$this->assertStringContainsString( '<input type="search" name="log_user" id="openid-connect-generic-log-user" value="some&quot;one" placeholder="Login, email or ID">', $output );
 	}
 
 	/**
