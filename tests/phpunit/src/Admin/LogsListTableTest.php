@@ -14,6 +14,7 @@ use OpenIdConnectGeneric\Admin\LogsListTable;
 use OpenIdConnectGeneric\Logging\LogEntry;
 use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
+use OpenIdConnectGeneric\View\Renderer;
 use WP_UnitTestCase;
 
 /**
@@ -29,10 +30,18 @@ class LogsListTableTest extends WP_UnitTestCase {
 	private LogRepository $repository;
 
 	/**
+	 * The request URI before the test, restored after it.
+	 *
+	 * @var mixed
+	 */
+	private mixed $requestUri;
+
+	/**
 	 * Start each test with an empty log and no request arguments.
 	 */
 	public function set_up(): void {
 		parent::set_up();
+		$this->requestUri = $_SERVER['REQUEST_URI'] ?? '';
 		$this->repository = OpenID_Connect_Generic::container()->get( LogRepository::class );
 		$this->repository->clear();
 		$_GET = [];
@@ -43,6 +52,7 @@ class LogsListTableTest extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 		$_GET = [];
+		$_SERVER['REQUEST_URI'] = $this->requestUri;
 		parent::tear_down();
 	}
 
@@ -52,7 +62,7 @@ class LogsListTableTest extends WP_UnitTestCase {
 	 * @param int $perPage How many entries a page shows.
 	 */
 	private function table( int $perPage = 20 ): LogsListTable {
-		return new LogsListTable( $this->repository, $perPage, 'settings_page_openid-connect-generic-logs' );
+		return new LogsListTable( $this->repository, OpenID_Connect_Generic::container()->get( Renderer::class ), $perPage, 'settings_page_openid-connect-generic-logs' );
 	}
 
 	/**
@@ -75,6 +85,11 @@ class LogsListTableTest extends WP_UnitTestCase {
 			'blank search'             => [ [ 's' => '   ' ], new LogQuery( perPage: 10 ) ],
 			'page'                     => [ [ 'paged' => '3' ], new LogQuery( page: 3, perPage: 10 ) ],
 			'page zero'                => [ [ 'paged' => '0' ], new LogQuery( perPage: 10 ) ],
+			'oldest first'             => [ [ 'orderby' => 'log_time', 'order' => 'asc' ], new LogQuery( perPage: 10, newestFirst: false ) ],
+			'order without orderby'    => [ [ 'order' => 'asc' ], new LogQuery( perPage: 10, newestFirst: false ) ],
+			'newest first'             => [ [ 'orderby' => 'log_time', 'order' => 'desc' ], new LogQuery( perPage: 10 ) ],
+			'unknown order'            => [ [ 'orderby' => 'log_time', 'order' => 'sideways' ], new LogQuery( perPage: 10 ) ],
+			'other column'             => [ [ 'orderby' => 'type', 'order' => 'asc' ], new LogQuery( perPage: 10 ) ],
 			'arrays are ignored'       => [ [ 'log_type' => [ 'x' ], 'log_user' => [ '1' ], 's' => [ 'y' ], 'paged' => [ '2' ] ], new LogQuery( perPage: 10 ) ],
 		];
 	}
@@ -165,22 +180,143 @@ class LogsListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The details start with the labelled URI, as text, and the response time when measured, then the data collapsed behind a summary, all escaped.
+	 * The URI splits into its path and its query pairs, decoded, in order, with repeated and bracketed keys kept as sent.
 	 */
-	public function test_details_column(): void {
-		$table = $this->table();
+	public function test_details_split_uri(): void {
+		$context = $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/wp-login.php?a=1&settings%5Btype%5D=button&a=2&empty=&flag&&b=x+y%26z', '' ) );
 
+		$this->assertSame( '/wp-login.php', $context['uri_path'] );
 		$this->assertSame(
-			'<div class="openid-connect-generic--log-uri"><strong>URI:</strong> <code>/callback?code=&lt;x&gt;</code></div>'
-			. '<div class="openid-connect-generic--log-response-time"><strong>Response time:</strong> 0.250 sec</div>'
-			. '<details class="openid-connect-generic--log-data"><summary>&lt;script&gt;x&lt;/script&gt;</summary><pre>&lt;script&gt;x&lt;/script&gt;</pre></details>',
-			$table->column_details( new LogEntry( 'x', 0, 0, '/callback?code=<x>', '<script>x</script>', 0.25 ) )
+			[
+				[
+					'key'   => 'a',
+					'value' => '1',
+				],
+				[
+					'key'   => 'settings[type]',
+					'value' => 'button',
+				],
+				[
+					'key'   => 'a',
+					'value' => '2',
+				],
+				[
+					'key'   => 'empty',
+					'value' => '',
+				],
+				[
+					'key'   => 'flag',
+					'value' => '',
+				],
+				[
+					'key'   => 'b',
+					'value' => 'x y&z',
+				],
+			],
+			$context['uri_query']
 		);
 
-		$cell = $table->column_details( new LogEntry( 'x', 0, 0, '/', [ 'claim' => str_repeat( 'a', 100 ) ] ) );
-		$this->assertStringNotContainsString( 'Response time', $cell, 'No response time when it wasn\'t measured.' );
-		$this->assertMatchesRegularExpression( '#<summary>Array \( \[claim\] =&gt; a+…</summary>#u', $cell );
-		$this->assertStringContainsString( '[claim] =&gt; ' . str_repeat( 'a', 100 ), $cell );
+		$context = $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/plain', '' ) );
+		$this->assertSame( '/plain', $context['uri_path'] );
+		$this->assertSame( [], $context['uri_query'] );
+	}
+
+	/**
+	 * The response time shows in seconds when measured.
+	 */
+	public function test_details_response_time(): void {
+		$this->assertSame( '0.250 sec', $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/', '', 0.25 ) )['response_time'] );
+		$this->assertNull( $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/', '' ) )['response_time'] );
+	}
+
+	/**
+	 * Data and how it is described and shown.
+	 *
+	 * @return array<string, array{0: mixed, 1: string|null, 2: string, 3: string}>
+	 */
+	public function dataProvider(): array {
+		$long = str_repeat( 'a', 81 );
+
+		return [
+			'short text'     => [ 'invalid state', 'invalid state', '', '' ],
+			'text at limit'  => [ str_repeat( 'é', 80 ), str_repeat( 'é', 80 ), '', '' ],
+			'long text'      => [ $long, null, 'text, 81 characters', $long ],
+			'multiline text' => [ "one\ntwo", null, 'text, 7 characters', "one\ntwo" ],
+			'true'           => [ true, 'true', '', '' ],
+			'number'         => [ 42, '42', '', '' ],
+			'null'           => [ null, 'null', '', '' ],
+			'empty array'    => [ [], '[]', '', '' ],
+			'list'           => [ [ 'a', 'b' ], null, 'list, 2 items', "[\n    \"a\",\n    \"b\"\n]" ],
+			'object'         => [ [ 'url' => 'https://idp.example.com/é' ], null, 'object, 1 key', "{\n    \"url\": \"https://idp.example.com/é\"\n}" ],
+		];
+	}
+
+	/**
+	 * Short data shows on its line; longer text, lists and objects get a description and open to the text or pretty-printed JSON.
+	 *
+	 * @dataProvider dataProvider
+	 *
+	 * @param mixed       $data        The logged data.
+	 * @param string|null $inline      The data shown on its line, or null.
+	 * @param string      $description The description.
+	 * @param string      $body        The full data.
+	 */
+	public function test_details_describe_data( mixed $data, ?string $inline, string $description, string $body ): void {
+		$context = $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/', $data ) );
+
+		$this->assertSame( $inline, $context['data_inline'] );
+		$this->assertSame( $description, $context['data_description'] );
+		$this->assertSame( $body, $context['data_body'] );
+	}
+
+	/**
+	 * The details cell labels each line the same way, opens the URI to its query and the data to its full value, and escapes everything.
+	 */
+	public function test_details_column(): void {
+		$cell = $this->table()->column_details( new LogEntry( 'x', 0, 0, '/cb?code=<x>', [ 'k' => '<script>' ], 0.25 ) );
+
+		$this->assertSame( 3, substr_count( $cell, '<span class="openid-connect-generic--log-label">' ) );
+		$this->assertMatchesRegularExpression( '#<summary><span class="openid-connect-generic--log-label">URI:</span> <code>/cb\?</code></summary>#', $cell );
+		$this->assertMatchesRegularExpression( '#<dt>code</dt>\s*<dd>&lt;x&gt;</dd>#', $cell );
+		$this->assertStringContainsString( 'Response time:</span> 0.250 sec', $cell );
+		$this->assertStringContainsString( 'Data:</span> <span class="openid-connect-generic--log-description">object, 1 key</span>', $cell );
+		$this->assertStringContainsString( '&quot;k&quot;: &quot;&lt;script&gt;&quot;', $cell );
+		$this->assertStringNotContainsString( '<script>', $cell );
+		$this->assertStringNotContainsString( '<x>', $cell );
+
+		$cell = $this->table()->column_details( new LogEntry( 'x', 0, 0, '/plain', 'short' ) );
+		$this->assertStringNotContainsString( '<details', $cell );
+		$this->assertStringNotContainsString( 'Response time', $cell );
+		$this->assertStringContainsString( 'URI:</span> <code>/plain</code>', $cell );
+		$this->assertStringContainsString( 'Data:</span> short', $cell );
+	}
+
+	/**
+	 * The log time sorts, newest first until another order is picked, and the header shows the order in use.
+	 */
+	public function test_log_time_sorts(): void {
+		$this->repository->insert( new LogEntry( 'x', 1700000000, 0, '/', 'older' ) );
+		$this->repository->insert( new LogEntry( 'x', 1700000001, 0, '/', 'newer' ) );
+		set_current_screen( 'settings_page_openid-connect-generic-logs' );
+
+		$table = $this->table();
+		$table->prepare_items();
+		$this->assertSame( [ 'newer', 'older' ], array_map( fn ( LogEntry $entry ) => $entry->data, $table->items ) );
+		ob_start();
+		$table->print_column_headers();
+		$this->assertMatchesRegularExpression( '#id=\'log_time\' class=\'[^\']*sorted desc#', (string) ob_get_clean() );
+
+		$_GET = [
+			'orderby' => 'log_time',
+			'order'   => 'asc',
+		];
+		$_SERVER['REQUEST_URI'] = '/wp-admin/options-general.php?page=openid-connect-generic-logs&orderby=log_time&order=asc';
+		$table = $this->table();
+		$table->prepare_items();
+		$this->assertSame( [ 'older', 'newer' ], array_map( fn ( LogEntry $entry ) => $entry->data, $table->items ) );
+		ob_start();
+		$table->print_column_headers();
+		$this->assertMatchesRegularExpression( '#id=\'log_time\' class=\'[^\']*sorted asc#', (string) ob_get_clean() );
 	}
 
 	/**

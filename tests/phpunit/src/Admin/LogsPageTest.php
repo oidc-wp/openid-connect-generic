@@ -273,6 +273,23 @@ class LogsPageTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without a choice in Screen Options, the table shows 100 entries a page.
+	 */
+	public function test_display_shows_100_per_page_by_default(): void {
+		$this->logInAs( 'administrator' );
+		set_current_screen( 'settings_page_' . LogsPage::SLUG );
+		for ( $i = 1; $i <= 100; $i++ ) {
+			$this->repository->insert( new LogEntry( 'error', 1700000000, 0, '/', "entry {$i}" ) );
+		}
+
+		$output = $this->display( $this->page() );
+
+		$this->assertMatchesRegularExpression( '#Data:</span> entry 100\s*</div>#', $output );
+		$this->assertMatchesRegularExpression( '#Data:</span> entry 1\s*</div>#', $output );
+		$this->assertStringNotContainsString( 'kept entry', $output, 'The 101st entry is on page 2.' );
+	}
+
+	/**
 	 * The table shows as many entries as the user chose.
 	 */
 	public function test_display_uses_per_page_option(): void {

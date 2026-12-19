@@ -12,6 +12,7 @@ namespace OpenIdConnectGeneric\Admin;
 use OpenIdConnectGeneric\Logging\LogEntry;
 use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
+use OpenIdConnectGeneric\View\Renderer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -22,7 +23,7 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 /**
  * Shows one page of log entries at a time, filtered and searched from the request, so large logs stay readable.
  *
- * WP_List_Table prints cells from the strings its column methods return, so each cell's small markup is built here, escaped.
+ * WP_List_Table prints cells from the strings its column methods return, so small cells are built here, escaped, and the details cell comes from a template.
  *
  * @internal
  */
@@ -39,13 +40,19 @@ final class LogsListTable extends \WP_List_Table {
 	public const USER_ARG = 'log_user';
 
 	/**
+	 * Data text up to this many characters, on one line, is shown without a disclosure.
+	 */
+	private const INLINE_TEXT_LENGTH = 80;
+
+	/**
 	 * Set up the table.
 	 *
 	 * @param LogRepository $repository Where the entries are stored.
+	 * @param Renderer      $renderer   Renders the details cell.
 	 * @param int           $perPage    How many entries a page shows.
 	 * @param string        $screen     The admin screen the table is on.
 	 */
-	public function __construct( private LogRepository $repository, private int $perPage, string $screen ) {
+	public function __construct( private LogRepository $repository, private Renderer $renderer, private int $perPage, string $screen ) {
 		parent::__construct(
 			[
 				'singular' => 'log',
@@ -57,7 +64,7 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
-	 * Turn the request's filters, search and page into a query, ignoring values that can't be valid.
+	 * Turn the request's filters, search, sort order and page into a query, ignoring values that can't be valid.
 	 *
 	 * @param array<string, mixed> $request The request arguments, unslashed.
 	 * @param int                  $perPage How many entries a page shows.
@@ -67,6 +74,8 @@ final class LogsListTable extends \WP_List_Table {
 		$user = isset( $request[ self::USER_ARG ] ) && is_string( $request[ self::USER_ARG ] ) && ctype_digit( $request[ self::USER_ARG ] ) ? (int) $request[ self::USER_ARG ] : null;
 		$search = isset( $request['s'] ) && is_string( $request['s'] ) ? trim( sanitize_text_field( $request['s'] ) ) : '';
 		$page = isset( $request['paged'] ) && is_scalar( $request['paged'] ) ? max( 1, absint( $request['paged'] ) ) : 1;
+		$orderby = $request['orderby'] ?? 'log_time';
+		$oldestFirst = $orderby === 'log_time' && ( $request['order'] ?? '' ) === 'asc';
 
 		return new LogQuery(
 			type: $type === '' ? null : $type,
@@ -74,6 +83,7 @@ final class LogsListTable extends \WP_List_Table {
 			search: $search === '' ? null : $search,
 			page: $page,
 			perPage: max( 1, $perPage ),
+			newestFirst: ! $oldestFirst,
 		);
 	}
 
@@ -85,7 +95,7 @@ final class LogsListTable extends \WP_List_Table {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
 
-		$this->_column_headers = [ $this->get_columns(), [], [], 'log_time' ];
+		$this->_column_headers = [ $this->get_columns(), [], $this->get_sortable_columns(), 'log_time' ];
 		$this->items = $this->repository->find( $query );
 		$this->set_pagination_args(
 			[
@@ -106,6 +116,17 @@ final class LogsListTable extends \WP_List_Table {
 			'type'     => __( 'Type', 'daggerhart-openid-connect-generic' ),
 			'user'     => __( 'User', 'daggerhart-openid-connect-generic' ),
 			'details'  => __( 'Details', 'daggerhart-openid-connect-generic' ),
+		];
+	}
+
+	/**
+	 * Only the log time sorts: newest first until the user picks otherwise.
+	 *
+	 * @return array<string, array<int, mixed>>
+	 */
+	protected function get_sortable_columns(): array {
+		return [
+			'log_time' => [ 'log_time', true, '', '', 'desc' ],
 		];
 	}
 
@@ -169,37 +190,121 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
-	 * The request the entry was logged in and how long it took, labelled, then the logged data collapsed behind a one-line summary so rows stay short.
-	 *
-	 * The URI is text, not a link: callback URLs aren't safe to follow again.
+	 * The request, response time and data of an entry, from its template.
 	 *
 	 * @param LogEntry $item The entry.
 	 */
 	public function column_details( LogEntry $item ): string {
-		$lines = sprintf(
-			'<div class="openid-connect-generic--log-uri"><strong>%s</strong> <code>%s</code></div>',
-			esc_html__( 'URI:', 'daggerhart-openid-connect-generic' ),
-			esc_html( $item->uri )
-		);
+		return $this->renderer->render( 'Admin/logs-details', $this->detailsContext( $item ) );
+	}
+
+	/**
+	 * The details template's values: the URI split into its path and query pairs, the response time when measured, and the data described and printed.
+	 *
+	 * @param LogEntry $item The entry.
+	 *
+	 * @return array{uri_path: string, uri_query: list<array{key: string, value: string}>, response_time: string|null, data_inline: string|null, data_description: string, data_body: string}
+	 */
+	public function detailsContext( LogEntry $item ): array {
+		[ $path, $query ] = array_pad( explode( '?', $item->uri, 2 ), 2, '' );
+
+		$responseTime = null;
 		if ( $item->processingTime !== null ) {
-			$lines .= sprintf(
-				'<div class="openid-connect-generic--log-response-time"><strong>%s</strong> %s</div>',
-				esc_html__( 'Response time:', 'daggerhart-openid-connect-generic' ),
-				/* translators: %s: a number of seconds. */
-				esc_html( sprintf( __( '%s sec', 'daggerhart-openid-connect-generic' ), number_format_i18n( $item->processingTime, 3 ) ) )
-			);
+			/* translators: %s: a number of seconds. */
+			$responseTime = sprintf( __( '%s sec', 'daggerhart-openid-connect-generic' ), number_format_i18n( $item->processingTime, 3 ) );
 		}
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_print_r -- Shows the data as the settings page always did.
-		$printed = is_string( $item->data ) ? $item->data : print_r( $item->data, true );
-		$oneLine = trim( (string) preg_replace( '/\s+/u', ' ', $printed ) );
-		$summary = mb_strlen( $oneLine ) > 80 ? mb_substr( $oneLine, 0, 80 ) . '…' : $oneLine;
-
-		return $lines . sprintf(
-			'<details class="openid-connect-generic--log-data"><summary>%s</summary><pre>%s</pre></details>',
-			esc_html( $summary ),
-			esc_html( $printed )
+		return array_merge(
+			[
+				'uri_path'      => $path,
+				'uri_query'     => $this->queryPairs( $query ),
+				'response_time' => $responseTime,
+			],
+			$this->describeData( $item->data )
 		);
+	}
+
+	/**
+	 * A query string's keys and values, decoded, in the order and repetition they were sent.
+	 *
+	 * Split by hand: parse_str() nests bracketed keys into arrays and keeps only the last of repeated keys.
+	 *
+	 * @param string $query The query string, without the question mark.
+	 *
+	 * @return list<array{key: string, value: string}>
+	 */
+	private function queryPairs( string $query ): array {
+		$pairs = [];
+		foreach ( explode( '&', $query ) as $pair ) {
+			if ( $pair === '' ) {
+				continue;
+			}
+			[ $key, $value ] = array_pad( explode( '=', $pair, 2 ), 2, '' );
+			$pairs[] = [
+				'key'   => urldecode( $key ),
+				'value' => urldecode( $value ),
+			];
+		}
+
+		return $pairs;
+	}
+
+	/**
+	 * How the data is shown: short values inline, anything longer as a description that opens to the full value.
+	 *
+	 * @param mixed $data The logged data.
+	 *
+	 * @return array{data_inline: string|null, data_description: string, data_body: string}
+	 */
+	private function describeData( mixed $data ): array {
+		if ( is_string( $data ) ) {
+			if ( mb_strlen( $data ) <= self::INLINE_TEXT_LENGTH && ! preg_match( '/[\r\n]/', $data ) ) {
+				return $this->inlineData( $data );
+			}
+
+			return [
+				'data_inline'      => null,
+				/* translators: %s: a number of characters. */
+				'data_description' => sprintf( _n( 'text, %s character', 'text, %s characters', mb_strlen( $data ), 'daggerhart-openid-connect-generic' ), number_format_i18n( mb_strlen( $data ) ) ),
+				'data_body'        => $data,
+			];
+		}
+
+		if ( ! is_array( $data ) ) {
+			return $this->inlineData( (string) wp_json_encode( $data ) );
+		}
+
+		if ( $data === [] ) {
+			return $this->inlineData( '[]' );
+		}
+
+		$count = count( $data );
+		$description = array_is_list( $data )
+			/* translators: %s: a number of items. */
+			? sprintf( _n( 'list, %s item', 'list, %s items', $count, 'daggerhart-openid-connect-generic' ), number_format_i18n( $count ) )
+			/* translators: %s: a number of keys. */
+			: sprintf( _n( 'object, %s key', 'object, %s keys', $count, 'daggerhart-openid-connect-generic' ), number_format_i18n( $count ) );
+
+		return [
+			'data_inline'      => null,
+			'data_description' => $description,
+			'data_body'        => (string) wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+		];
+	}
+
+	/**
+	 * Data shown in full on its line.
+	 *
+	 * @param string $text The data as text.
+	 *
+	 * @return array{data_inline: string, data_description: string, data_body: string}
+	 */
+	private function inlineData( string $text ): array {
+		return [
+			'data_inline'      => $text,
+			'data_description' => '',
+			'data_body'        => '',
+		];
 	}
 
 	/**

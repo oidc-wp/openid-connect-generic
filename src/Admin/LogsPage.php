@@ -49,7 +49,7 @@ final class LogsPage {
 	/**
 	 * How many entries a page shows until the user picks another number.
 	 */
-	private const DEFAULT_PER_PAGE = 20;
+	private const DEFAULT_PER_PAGE = 100;
 
 	/**
 	 * Set up the page.
@@ -212,7 +212,7 @@ final class LogsPage {
 			return;
 		}
 
-		$table = new LogsListTable( $this->repository, $this->perPage(), 'settings_page_' . self::SLUG );
+		$table = new LogsListTable( $this->repository, $this->renderer, $this->perPage(), 'settings_page_' . self::SLUG );
 		$table->prepare_items();
 
 		$this->renderer->display(
