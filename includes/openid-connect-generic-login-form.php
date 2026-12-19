@@ -507,6 +507,7 @@ class OpenID_Connect_Generic_Login_Form {
 				'redirect_uri' => $this->client->get_redirect_uri(),
 				'redirect_to' => $this->client_wrapper->get_redirect_to(),
 				'acr_values' => $this->settings->acr_values,
+				// The shortcode passes "logged-out" (make_login_button_shortcode()); the other placements show the button to everyone.
 				'show_to' => 'everyone',
 			),
 			$atts,
