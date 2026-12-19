@@ -9,11 +9,13 @@ declare( strict_types=1 );
 
 namespace OpenIdConnectGeneric\Tests\Logging;
 
+use OpenIdConnectGeneric\Logging\LegacyLogMigration;
 use OpenIdConnectGeneric\Logging\LogEntry;
 use OpenIdConnectGeneric\Logging\Logger;
 use OpenIdConnectGeneric\Logging\LoggingSettings;
 use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
+use OpenIdConnectGeneric\Logging\LogSchema;
 use OpenIdConnectGeneric\Settings\ArraySettingsReader;
 use WP_Error;
 use WP_UnitTestCase;
@@ -42,7 +44,7 @@ class LoggerTest extends WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		$this->repository = new LogRepository( $GLOBALS['wpdb'] );
+		$this->repository = new LogRepository( $GLOBALS['wpdb'], new LogSchema( $GLOBALS['wpdb'], new LegacyLogMigration() ) );
 		$this->repository->clear();
 		$this->requestUri = $_SERVER['REQUEST_URI'] ?? null;
 	}

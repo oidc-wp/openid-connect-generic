@@ -19,215 +19,26 @@ namespace OpenIdConnectGeneric\Logging;
 final class LogRepository {
 
 	/**
-	 * The table's schema version; raise it whenever the CREATE TABLE statement changes.
-	 */
-	public const SCHEMA_VERSION = '2';
-
-	/**
-	 * The option holding the schema version installed on this site.
-	 */
-	public const SCHEMA_OPTION = 'openid-connect-generic-log-schema';
-
-	/**
-	 * The option the logs were kept in before the table, moved into it once.
-	 */
-	public const LEGACY_OPTION = 'openid-connect-generic-logs';
-
-	/**
-	 * The option that marks a schema install in progress, so only one request migrates the legacy logs.
-	 */
-	public const LOCK_OPTION = 'openid-connect-generic-log-schema-lock';
-
-	/**
-	 * The transient that holds off another install after one failed to create the table.
-	 */
-	public const RETRY_TRANSIENT = 'openid-connect-generic-log-schema-retry';
-
-	/**
-	 * Seconds after which a lock left by a request that never finished is taken over.
-	 */
-	private const LOCK_TIMEOUT = 600;
-
-	/**
-	 * The table prefixes whose schema this request has already checked, so sites switched to with switch_to_blog() get theirs too.
-	 *
-	 * @var array<string, true>
-	 */
-	private array $checked = [];
-
-	/**
 	 * Set up the repository.
 	 *
-	 * @param \wpdb $wpdb The site's database.
+	 * @param \wpdb     $wpdb   The site's database.
+	 * @param LogSchema $schema The table's schema, checked the first time the table is used.
 	 */
-	public function __construct( private \wpdb $wpdb ) {
+	public function __construct( private \wpdb $wpdb, private LogSchema $schema ) {
 	}
 
 	/**
 	 * The table's name on the current site.
 	 */
 	public function tableName(): string {
-		return $this->wpdb->prefix . 'openid_connect_generic_logs';
+		return $this->schema->tableName();
 	}
 
 	/**
-	 * Create or update the table when the site's schema is older than this code, and move any logs from the legacy option into it.
-	 *
-	 * Cheap when the schema is current: one autoloaded option read.
+	 * Make sure the current site's table is at this code's schema, for the request's first use of it.
 	 */
 	public function ensureSchema(): void {
-		$this->checked[ $this->wpdb->prefix ] = true;
-
-		if ( get_option( self::SCHEMA_OPTION ) === self::SCHEMA_VERSION || get_transient( self::RETRY_TRANSIENT ) ) {
-			return;
-		}
-
-		if ( ! $this->lock() ) {
-			return;
-		}
-
-		try {
-			$this->installSchema();
-
-			// Without the table, keep the legacy logs and try again later, not on every request.
-			if ( ! $this->tableExists() ) {
-				set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
-				return;
-			}
-
-			$this->migrateLegacyOption();
-			update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, true );
-		} finally {
-			$this->unlock();
-		}
-	}
-
-	/**
-	 * Claim the schema install for this request, or take over a lock left by one that never finished.
-	 *
-	 * Written straight to the options table: add_option() reports success to concurrent requests.
-	 *
-	 * @return bool Whether this request holds the lock.
-	 */
-	private function lock(): bool {
-		$wpdb = $this->wpdb;
-		$now = time();
-
-		if ( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::LOCK_OPTION, (string) $now ) ) === 1 ) {
-			return true;
-		}
-
-		$lockedAt = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
-		if ( $lockedAt === null || $now - (int) $lockedAt < self::LOCK_TIMEOUT ) {
-			return false;
-		}
-
-		// Only one request can replace the stale value it read.
-		return $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, self::LOCK_OPTION, $lockedAt ) ) === 1;
-	}
-
-	/**
-	 * Release the schema install lock.
-	 */
-	private function unlock(): void {
-		$wpdb = $this->wpdb;
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
-	}
-
-	/**
-	 * Check the schema the first time the current site's table is used in a request, for sites that log before init or through switch_to_blog().
-	 */
-	private function ensureSchemaOnce(): void {
-		if ( ! isset( $this->checked[ $this->wpdb->prefix ] ) ) {
-			$this->ensureSchema();
-		}
-	}
-
-	/**
-	 * Create the table, or bring it up to this schema.
-	 */
-	public function installSchema(): void {
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-
-		$table = $this->tableName();
-		$charsetCollate = $this->wpdb->get_charset_collate();
-
-		// dbDelta() needs this exact layout: two spaces after PRIMARY KEY, one field per line.
-		dbDelta(
-			"CREATE TABLE {$table} (
-  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  created datetime NOT NULL,
-  type varchar(191) NOT NULL DEFAULT '',
-  user_id bigint(20) unsigned NOT NULL DEFAULT 0,
-  uri text NOT NULL,
-  data longtext NOT NULL,
-  processing_time double DEFAULT NULL,
-  PRIMARY KEY  (id),
-  KEY created (created),
-  KEY type (type),
-  KEY user_id (user_id)
-) {$charsetCollate};"
-		);
-	}
-
-	/**
-	 * Whether the table exists on the current site.
-	 */
-	public function tableExists(): bool {
-		$wpdb = $this->wpdb;
-		$table = $this->tableName();
-
-		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-
-		// Table names may come back in another case on servers that store them in lowercase.
-		return is_string( $found ) && strcasecmp( $found, $table ) === 0;
-	}
-
-	/**
-	 * Move the logs kept in the legacy option into the table, oldest first, then delete the option.
-	 *
-	 * Entries that aren't arrays are skipped, and an option that isn't a list is dropped. Entries the table refuses stay in the option, so nothing is lost.
-	 *
-	 * @return int How many entries were moved.
-	 */
-	public function migrateLegacyOption(): int {
-		$legacy = get_option( self::LEGACY_OPTION, null );
-		if ( $legacy === null ) {
-			return 0;
-		}
-
-		$moved = 0;
-		$refused = [];
-		foreach ( is_array( $legacy ) ? $legacy : [] as $entry ) {
-			if ( ! is_array( $entry ) ) {
-				continue;
-			}
-
-			$processingTime = $entry['processing_time'] ?? null;
-			$stored = $this->insert(
-				new LogEntry(
-					is_scalar( $entry['type'] ?? null ) ? (string) $entry['type'] : '',
-					is_numeric( $entry['time'] ?? null ) ? (int) $entry['time'] : 0,
-					is_numeric( $entry['user_ID'] ?? null ) ? (int) $entry['user_ID'] : 0,
-					is_scalar( $entry['uri'] ?? null ) ? (string) $entry['uri'] : '',
-					$entry['data'] ?? '',
-					is_numeric( $processingTime ) ? (float) $processingTime : null,
-				)
-			);
-			if ( $stored ) {
-				++$moved;
-			} else {
-				$refused[] = $entry;
-			}
-		}
-
-		if ( $refused === [] ) {
-			delete_option( self::LEGACY_OPTION );
-		} else {
-			update_option( self::LEGACY_OPTION, $refused, false );
-		}
-
-		return $moved;
+		$this->schema->ensure( $this );
 	}
 
 	/**
@@ -238,7 +49,7 @@ final class LogRepository {
 	 * @return bool Whether it was stored.
 	 */
 	public function insert( LogEntry $entry ): bool {
-		$this->ensureSchemaOnce();
+		$this->schema->ensureOnce( $this );
 
 		$values = [
 			'created' => gmdate( 'Y-m-d H:i:s', $entry->time ),
@@ -275,7 +86,7 @@ final class LogRepository {
 	 * @param int $keep How many to keep; zero or less removes every entry.
 	 */
 	public function prune( int $keep ): void {
-		$this->ensureSchemaOnce();
+		$this->schema->ensureOnce( $this );
 
 		if ( $keep <= 0 ) {
 			$this->clear();
@@ -300,7 +111,7 @@ final class LogRepository {
 	 * @return LogEntry[]
 	 */
 	public function find( LogQuery $query ): array {
-		$this->ensureSchemaOnce();
+		$this->schema->ensureOnce( $this );
 
 		if ( $query->perPage <= 0 ) {
 			return [];
@@ -326,7 +137,7 @@ final class LogRepository {
 	 * @param LogQuery $query Which entries.
 	 */
 	public function count( LogQuery $query ): int {
-		$this->ensureSchemaOnce();
+		$this->schema->ensureOnce( $this );
 
 		[ $where, $args ] = $this->where( $query );
 
@@ -343,7 +154,7 @@ final class LogRepository {
 	 * @return string[]
 	 */
 	public function types(): array {
-		$this->ensureSchemaOnce();
+		$this->schema->ensureOnce( $this );
 
 		$wpdb = $this->wpdb;
 
@@ -354,7 +165,7 @@ final class LogRepository {
 	 * Remove every entry.
 	 */
 	public function clear(): void {
-		$this->ensureSchemaOnce();
+		$this->schema->ensureOnce( $this );
 
 		$wpdb = $this->wpdb;
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', $this->tableName() ) );

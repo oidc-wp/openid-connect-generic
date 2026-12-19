@@ -12,12 +12,14 @@ namespace OpenIdConnectGeneric\Tests\Logging;
 use OpenID_Connect_Generic;
 use OpenID_Connect_Generic_Option_Settings;
 use OpenIdConnectGeneric\Container\Container;
+use OpenIdConnectGeneric\Logging\LegacyLogMigration;
 use OpenIdConnectGeneric\Logging\Logger;
 use OpenIdConnectGeneric\Logging\LoggerInterface;
 use OpenIdConnectGeneric\Logging\LoggingServiceProvider;
 use OpenIdConnectGeneric\Logging\LoggingSettings;
 use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
+use OpenIdConnectGeneric\Logging\LogSchema;
 use OpenIdConnectGeneric\Settings\LegacySettingsReader;
 use OpenIdConnectGeneric\Settings\SettingsReaderInterface;
 use WP_UnitTestCase;
@@ -62,5 +64,7 @@ class LoggingServiceProviderTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( LoggerInterface::class, $container->get( LoggerInterface::class ) );
 		$this->assertInstanceOf( LogRepository::class, $container->get( LogRepository::class ) );
+		$this->assertInstanceOf( LogSchema::class, $container->get( LogSchema::class ) );
+		$this->assertInstanceOf( LegacyLogMigration::class, $container->get( LegacyLogMigration::class ) );
 	}
 }

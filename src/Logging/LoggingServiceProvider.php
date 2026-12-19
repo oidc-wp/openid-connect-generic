@@ -27,7 +27,9 @@ final class LoggingServiceProvider implements ServiceProviderInterface {
 	 */
 	public function register( Container $container ): void {
 		$container->set( LoggingSettings::class, fn ( Container $c ) => new LoggingSettings( $c->get( SettingsReaderInterface::class ) ) );
-		$container->set( LogRepository::class, fn () => new LogRepository( $GLOBALS['wpdb'] ) );
+		$container->set( LegacyLogMigration::class, fn () => new LegacyLogMigration() );
+		$container->set( LogSchema::class, fn ( Container $c ) => new LogSchema( $GLOBALS['wpdb'], $c->get( LegacyLogMigration::class ) ) );
+		$container->set( LogRepository::class, fn ( Container $c ) => new LogRepository( $GLOBALS['wpdb'], $c->get( LogSchema::class ) ) );
 		$container->set( LoggerInterface::class, fn ( Container $c ) => new Logger( $c->get( LogRepository::class ), $c->get( LoggingSettings::class ), 'error' ) );
 	}
 

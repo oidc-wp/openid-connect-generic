@@ -9,9 +9,11 @@ declare( strict_types=1 );
 
 namespace OpenIdConnectGeneric\Tests\Logging;
 
+use OpenIdConnectGeneric\Logging\LegacyLogMigration;
 use OpenIdConnectGeneric\Logging\LogEntry;
 use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
+use OpenIdConnectGeneric\Logging\LogSchema;
 use WP_UnitTestCase;
 
 /**
@@ -31,7 +33,7 @@ class LogRepositoryTest extends WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		$this->repository = new LogRepository( $GLOBALS['wpdb'] );
+		$this->repository = new LogRepository( $GLOBALS['wpdb'], new LogSchema( $GLOBALS['wpdb'], new LegacyLogMigration() ) );
 		$this->repository->clear();
 	}
 
@@ -217,155 +219,5 @@ class LogRepositoryTest extends WP_UnitTestCase {
 		$this->repository->clear();
 
 		$this->assertSame( 0, $this->repository->count( new LogQuery() ) );
-	}
-
-	/**
-	 * Logs from the legacy option move into the table, oldest first, and the option is deleted.
-	 */
-	public function test_migrates_legacy_option(): void {
-		update_option(
-			LogRepository::LEGACY_OPTION,
-			[
-				[
-					'type'            => 'old',
-					'time'            => 1600000000,
-					'user_ID'         => 3,
-					'uri'             => '/old',
-					'data'            => [ 'kept' => true ],
-					'processing_time' => 2,
-				],
-				'not an entry',
-				[ 'data' => 'missing fields' ],
-				[
-					'type' => 'newer',
-					'time' => 1600000100,
-					'data' => 'newer',
-				],
-			],
-			false
-		);
-
-		$this->assertSame( 3, $this->repository->migrateLegacyOption() );
-		$this->assertNull( get_option( LogRepository::LEGACY_OPTION, null ) );
-
-		[ $old, $missing, $newer ] = $this->repository->find( new LogQuery( newestFirst: false ) );
-		$this->assertSame( [ 'old', 1600000000, 3, '/old', [ 'kept' => true ], 2.0 ], [ $old->type, $old->time, $old->userId, $old->uri, $old->data, $old->processingTime ] );
-		$this->assertSame( [ '', 0, 0, '', 'missing fields', null ], [ $missing->type, $missing->time, $missing->userId, $missing->uri, $missing->data, $missing->processingTime ] );
-		$this->assertSame( 'newer', $newer->data );
-	}
-
-	/**
-	 * Entries the table refuses stay in the legacy option, so nothing is lost.
-	 */
-	public function test_refused_legacy_entries_stay_in_option(): void {
-		update_option(
-			LogRepository::LEGACY_OPTION,
-			[
-				[ 'data' => 'moves' ],
-				[ 'data' => 'refuse-me' ],
-			],
-			false
-		);
-		$table = $this->repository->tableName();
-		$refuse = fn ( $query ) => str_contains( (string) $query, "INSERT INTO `{$table}`" ) && str_contains( (string) $query, 'refuse-me' ) ? '' : $query;
-		add_filter( 'query', $refuse );
-
-		try {
-			$this->assertSame( 1, $this->repository->migrateLegacyOption() );
-		} finally {
-			remove_filter( 'query', $refuse );
-		}
-
-		$this->assertSame( [ [ 'data' => 'refuse-me' ] ], get_option( LogRepository::LEGACY_OPTION ) );
-		$this->assertSame( [ 'moves' ], $this->data( new LogQuery() ) );
-	}
-
-	/**
-	 * A legacy option that isn't a list is dropped, and no option means nothing to move.
-	 */
-	public function test_malformed_or_missing_legacy_option(): void {
-		$this->assertSame( 0, $this->repository->migrateLegacyOption() );
-
-		update_option( LogRepository::LEGACY_OPTION, 'corrupted', false );
-		$this->assertSame( 0, $this->repository->migrateLegacyOption() );
-		$this->assertNull( get_option( LogRepository::LEGACY_OPTION, null ) );
-		$this->assertSame( 0, $this->repository->count( new LogQuery() ) );
-	}
-
-	/**
-	 * The schema is installed, and legacy logs moved, once per schema version.
-	 */
-	public function test_ensure_schema_runs_once_per_version(): void {
-		$this->assertTrue( $this->repository->tableExists() );
-		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ), 'The plugin installed the schema when it loaded.' );
-
-		update_option( LogRepository::LEGACY_OPTION, [ [ 'data' => 'legacy' ] ], false );
-		$this->repository->ensureSchema();
-		$this->assertNotNull( get_option( LogRepository::LEGACY_OPTION, null ), 'A current schema does nothing.' );
-
-		delete_option( LogRepository::SCHEMA_OPTION );
-		$this->repository->ensureSchema();
-		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ) );
-		$this->assertNull( get_option( LogRepository::LEGACY_OPTION, null ) );
-		$this->assertSame( [ 'legacy' ], $this->data( new LogQuery() ) );
-	}
-
-	/**
-	 * Hold the install lock as if another request had taken it at the given time.
-	 *
-	 * @param int $at When the lock was taken.
-	 */
-	private function holdLock( int $at ): void {
-		global $wpdb;
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", LogRepository::LOCK_OPTION, (string) $at ) );
-	}
-
-	/**
-	 * While another request installs the schema, this one leaves the legacy logs alone; a lock left too long is taken over.
-	 */
-	public function test_install_lock(): void {
-		delete_option( LogRepository::SCHEMA_OPTION );
-		update_option( LogRepository::LEGACY_OPTION, [ [ 'data' => 'legacy' ] ], false );
-
-		$this->holdLock( time() );
-		$this->repository->ensureSchema();
-		$this->assertFalse( get_option( LogRepository::SCHEMA_OPTION ) );
-		$this->assertNotNull( get_option( LogRepository::LEGACY_OPTION, null ), 'Another request holds the lock.' );
-
-		global $wpdb;
-		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", (string) ( time() - 3600 ), LogRepository::LOCK_OPTION ) );
-		$this->repository->ensureSchema();
-		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ), 'A stale lock is taken over.' );
-		$this->assertSame( [ 'legacy' ], $this->data( new LogQuery() ) );
-		$this->assertNull( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", LogRepository::LOCK_OPTION ) ), 'The lock is released.' );
-	}
-
-	/**
-	 * When the table can't be created, the legacy logs are kept and the install waits before trying again.
-	 */
-	public function test_missing_table_keeps_legacy_logs_and_backs_off(): void {
-		delete_option( LogRepository::SCHEMA_OPTION );
-		update_option( LogRepository::LEGACY_OPTION, [ [ 'data' => 'legacy' ] ], false );
-		// The test suite creates tables as temporary ones, which SHOW TABLES doesn't list, so this table never appears.
-		$database = clone $GLOBALS['wpdb'];
-		$database->prefix = 'wptests_nolog_';
-		$repository = new LogRepository( $database );
-
-		$repository->ensureSchema();
-
-		$this->assertFalse( get_option( LogRepository::SCHEMA_OPTION ) );
-		$this->assertNotNull( get_option( LogRepository::LEGACY_OPTION, null ) );
-		$this->assertNotFalse( get_transient( LogRepository::RETRY_TRANSIENT ) );
-	}
-
-	/**
-	 * The schema is checked the first time the table is used in a request, for logging before init or on another site.
-	 */
-	public function test_first_use_checks_schema(): void {
-		delete_option( LogRepository::SCHEMA_OPTION );
-
-		( new LogRepository( $GLOBALS['wpdb'] ) )->insert( new LogEntry( 'early', 1700000000, 0, '/', 'x' ) );
-
-		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ) );
 	}
 }
