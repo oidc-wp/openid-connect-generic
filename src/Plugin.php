@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin bootstrap for src/ classes.
+ * Plugin bootstrap.
  *
  * @package OpenID_Connect_Generic
  */
@@ -13,7 +13,7 @@ use OpenIdConnectGeneric\Container\Container;
 use OpenIdConnectGeneric\Container\ServiceProviderInterface;
 
 /**
- * Builds the container from the service providers in a fixed order, so every definition exists before any hook is added.
+ * The plugin's entry point: starts each subsystem through its service provider, with every service registered before any subsystem adds hooks.
  *
  * @internal
  */
