@@ -111,7 +111,7 @@ details.openid-connect-generic--log-field > summary:focus-visible {
 .openid-connect-generic--log-query {
 	display: grid;
 	grid-template-columns: minmax(8em, max-content) 1fr;
-	gap: 3px 14px;
+	gap: 0 12px;
 	margin: 0;
 	padding: 8px 10px 8px 28px;
 	font-family: Consolas, Monaco, monospace;
@@ -119,12 +119,17 @@ details.openid-connect-generic--log-field > summary:focus-visible {
 }
 
 .openid-connect-generic--log-query dt {
+	padding: 2px 2px 2px 0;
+	border-right: 1px solid #f0f0f1;
+	border-bottom: 1px solid #f0f0f1;
 	color: #50575e;
 	overflow-wrap: anywhere;
 }
 
 .openid-connect-generic--log-query dd {
 	margin: 0;
+	padding: 2px 0 2px 2px;
+	border-bottom: 1px solid #f0f0f1;
 	color: #1d2327;
 	overflow-wrap: anywhere;
 }
