@@ -122,7 +122,7 @@ class LegacyLogMigrationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Entries move under the type names used since 3.13.0; the type that covered two events is split by its message, and entries that only recorded an action firing are dropped.
+	 * Entries move under the type names used since 3.13.0; the type that covered three user events is split by its message, and entries that only recorded an action firing are dropped.
 	 */
 	public function test_migration_renames_old_types(): void {
 		$legacy = [];
@@ -134,12 +134,17 @@ class LegacyLogMigrationTest extends WP_UnitTestCase {
 			];
 		}
 		$legacy[] = [
-			'type' => 'OpenID_Connect_Generic_Client_Wrapper::update_existing_user',
+			'type' => 'OpenID_Connect_Generic_Client_Wrapper::create_new_user',
+			'time' => 1600000000,
+			'data' => 'New user created: someone (3)',
+		];
+		$legacy[] = [
+			'type' => 'OpenID_Connect_Generic_Client_Wrapper::create_new_user',
 			'time' => 1600000000,
 			'data' => 'Existing user updated: someone (3)',
 		];
 		$legacy[] = [
-			'type' => 'OpenID_Connect_Generic_Client_Wrapper::update_existing_user',
+			'type' => 'OpenID_Connect_Generic_Client_Wrapper::create_new_user',
 			'time' => 1600000000,
 			'data' => 'Existing user (3) not linked: its stored value differs from the claim.',
 		];
@@ -160,7 +165,7 @@ class LegacyLogMigrationTest extends WP_UnitTestCase {
 		$types = array_map( fn ( LogEntry $entry ) => $entry->type, $this->repository->find( new LogQuery( newestFirst: false ) ) );
 		$this->assertSame( count( $legacy ) - 1, $moved );
 		$this->assertSame(
-			array_merge( array_values( LegacyLogMigration::RENAMED_TYPES ), [ 'user-updated', 'user-link-mismatch', 'invalid_grant' ] ),
+			array_merge( array_values( LegacyLogMigration::RENAMED_TYPES ), [ 'user-created', 'user-updated', 'user-link-mismatch', 'invalid_grant' ] ),
 			$types
 		);
 		$this->assertNull( get_option( LegacyLogMigration::LEGACY_OPTION, null ) );

@@ -34,7 +34,6 @@ final class LegacyLogMigration {
 		'request_userinfo'                                          => 'userinfo-request',
 		'retry'                                                     => 'authentication-retry',
 		'backchannel-logout'                                        => 'backchannel-logout-failed',
-		'OpenID_Connect_Generic_Client_Wrapper::create_new_user'    => 'user-created',
 		'OpenID_Connect_Generic_Client_Wrapper::get_user_by_identity' => 'user-identity-near-match',
 	];
 
@@ -104,9 +103,17 @@ final class LegacyLogMigration {
 			return null;
 		}
 
-		// One type was used for two events; its message tells them apart.
-		if ( $type === 'OpenID_Connect_Generic_Client_Wrapper::update_existing_user' ) {
-			return is_string( $data ) && str_starts_with( $data, 'Existing user updated' ) ? 'user-updated' : 'user-link-mismatch';
+		// One type was used for three events; its message tells them apart.
+		if ( $type === 'OpenID_Connect_Generic_Client_Wrapper::create_new_user' ) {
+			$message = is_string( $data ) ? $data : '';
+			if ( str_starts_with( $message, 'Existing user updated' ) ) {
+				return 'user-updated';
+			}
+			if ( str_starts_with( $message, 'Existing user (' ) ) {
+				return 'user-link-mismatch';
+			}
+
+			return 'user-created';
 		}
 
 		return self::RENAMED_TYPES[ $type ] ?? $type;

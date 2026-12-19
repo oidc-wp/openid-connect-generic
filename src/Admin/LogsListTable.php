@@ -72,10 +72,11 @@ final class LogsListTable extends \WP_List_Table {
 	public static function queryFromRequest( array $request, int $perPage ): LogQuery {
 		$type = isset( $request[ self::TYPE_ARG ] ) && is_string( $request[ self::TYPE_ARG ] ) ? sanitize_text_field( $request[ self::TYPE_ARG ] ) : '';
 		$user = isset( $request[ self::USER_ARG ] ) && is_string( $request[ self::USER_ARG ] ) && ctype_digit( $request[ self::USER_ARG ] ) ? (int) $request[ self::USER_ARG ] : null;
-		$search = isset( $request['s'] ) && is_string( $request['s'] ) ? trim( sanitize_text_field( $request['s'] ) ) : '';
+		// Not sanitize_text_field(): it strips percent-encoded octets, which logged addresses are full of. The term is only ever a prepared LIKE value.
+		$search = isset( $request['s'] ) && is_string( $request['s'] ) ? trim( $request['s'] ) : '';
 		$page = isset( $request['paged'] ) && is_scalar( $request['paged'] ) ? max( 1, absint( $request['paged'] ) ) : 1;
-		$orderby = $request['orderby'] ?? 'log_time';
-		$oldestFirst = $orderby === 'log_time' && ( $request['order'] ?? '' ) === 'asc';
+		// As core's column headers read it: a sorted column is ascending unless the order says desc; without one, the newest come first.
+		$oldestFirst = ( $request['orderby'] ?? null ) === 'log_time' && ( $request['order'] ?? '' ) !== 'desc';
 
 		return new LogQuery(
 			type: $type === '' ? null : $type,
@@ -95,11 +96,19 @@ final class LogsListTable extends \WP_List_Table {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
 
+		$total = $this->repository->count( $query );
+
+		// Filtering from a later page submits that page number too; show the last page there is rather than an empty one. Core redirects instead, but only before output starts.
+		$lastPage = max( 1, (int) ceil( $total / $query->perPage ) );
+		if ( $query->page > $lastPage ) {
+			$query = new LogQuery( $query->type, $query->userId, $query->search, $lastPage, $query->perPage, $query->newestFirst );
+		}
+
 		$this->_column_headers = [ $this->get_columns(), [], $this->get_sortable_columns(), 'log_time' ];
 		$this->items = $this->repository->find( $query );
 		$this->set_pagination_args(
 			[
-				'total_items' => $this->repository->count( $query ),
+				'total_items' => $total,
 				'per_page'    => $query->perPage,
 			]
 		);
@@ -241,12 +250,23 @@ final class LogsListTable extends \WP_List_Table {
 			}
 			[ $key, $value ] = array_pad( explode( '=', $pair, 2 ), 2, '' );
 			$pairs[] = [
-				'key'   => urldecode( $key ),
-				'value' => urldecode( $value ),
+				'key'   => $this->decode( $key ),
+				'value' => $this->decode( $value ),
 			];
 		}
 
 		return $pairs;
+	}
+
+	/**
+	 * A query string part as it was meant, or as sent when it doesn't decode to UTF-8 text, which escaping would turn into nothing.
+	 *
+	 * @param string $part The encoded key or value.
+	 */
+	private function decode( string $part ): string {
+		$decoded = urldecode( $part );
+
+		return mb_check_encoding( $decoded, 'UTF-8' ) ? $decoded : $part;
 	}
 
 	/**
@@ -352,6 +372,9 @@ final class LogsListTable extends \WP_List_Table {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
+		$userIds = $this->repository->userIds();
+		// One query for every user the filter names, instead of one each.
+		cache_users( array_filter( $userIds ) );
 		?>
 		<div class="alignleft actions">
 			<label class="screen-reader-text" for="openid-connect-generic-log-type"><?php esc_html_e( 'Filter by type', 'daggerhart-openid-connect-generic' ); ?></label>
@@ -364,7 +387,7 @@ final class LogsListTable extends \WP_List_Table {
 			<label class="screen-reader-text" for="openid-connect-generic-log-user"><?php esc_html_e( 'Filter by user', 'daggerhart-openid-connect-generic' ); ?></label>
 			<select name="<?php echo esc_attr( self::USER_ARG ); ?>" id="openid-connect-generic-log-user">
 				<option value=""><?php esc_html_e( 'All users', 'daggerhart-openid-connect-generic' ); ?></option>
-				<?php foreach ( $this->repository->userIds() as $userId ) : ?>
+				<?php foreach ( $userIds as $userId ) : ?>
 					<option value="<?php echo esc_attr( (string) $userId ); ?>" <?php selected( $query->userId, $userId ); ?>><?php echo esc_html( $this->userLabel( $userId ) ); ?></option>
 				<?php endforeach; ?>
 			</select>

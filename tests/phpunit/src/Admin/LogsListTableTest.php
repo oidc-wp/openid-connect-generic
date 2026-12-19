@@ -52,6 +52,7 @@ class LogsListTableTest extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 		$_GET = [];
+		$_REQUEST = [];
 		$_SERVER['REQUEST_URI'] = $this->requestUri;
 		parent::tear_down();
 	}
@@ -82,13 +83,15 @@ class LogsListTableTest extends WP_UnitTestCase {
 			'negative user'            => [ [ 'log_user' => '-1' ], new LogQuery( perPage: 10 ) ],
 			'user that is not a number' => [ [ 'log_user' => '7abc' ], new LogQuery( perPage: 10 ) ],
 			'search'                   => [ [ 's' => '  state  ' ], new LogQuery( search: 'state', perPage: 10 ) ],
+			'encoded search'           => [ [ 's' => 'redirect_uri=https%3A%2F%2Fexample.com' ], new LogQuery( search: 'redirect_uri=https%3A%2F%2Fexample.com', perPage: 10 ) ],
 			'blank search'             => [ [ 's' => '   ' ], new LogQuery( perPage: 10 ) ],
 			'page'                     => [ [ 'paged' => '3' ], new LogQuery( page: 3, perPage: 10 ) ],
 			'page zero'                => [ [ 'paged' => '0' ], new LogQuery( perPage: 10 ) ],
 			'oldest first'             => [ [ 'orderby' => 'log_time', 'order' => 'asc' ], new LogQuery( perPage: 10, newestFirst: false ) ],
-			'order without orderby'    => [ [ 'order' => 'asc' ], new LogQuery( perPage: 10, newestFirst: false ) ],
+			'order without orderby'    => [ [ 'order' => 'asc' ], new LogQuery( perPage: 10 ) ],
+			'orderby without order'    => [ [ 'orderby' => 'log_time' ], new LogQuery( perPage: 10, newestFirst: false ) ],
 			'newest first'             => [ [ 'orderby' => 'log_time', 'order' => 'desc' ], new LogQuery( perPage: 10 ) ],
-			'unknown order'            => [ [ 'orderby' => 'log_time', 'order' => 'sideways' ], new LogQuery( perPage: 10 ) ],
+			'unknown order'            => [ [ 'orderby' => 'log_time', 'order' => 'sideways' ], new LogQuery( perPage: 10, newestFirst: false ) ],
 			'other column'             => [ [ 'orderby' => 'type', 'order' => 'asc' ], new LogQuery( perPage: 10 ) ],
 			'arrays are ignored'       => [ [ 'log_type' => [ 'x' ], 'log_user' => [ '1' ], 's' => [ 'y' ], 'paged' => [ '2' ] ], new LogQuery( perPage: 10 ) ],
 		];
@@ -219,6 +222,51 @@ class LogsListTableTest extends WP_UnitTestCase {
 		$context = $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/plain', '' ) );
 		$this->assertSame( '/plain', $context['uri_path'] );
 		$this->assertSame( [], $context['uri_query'] );
+	}
+
+	/**
+	 * A query value that doesn't decode to UTF-8 text is shown as sent, not blank.
+	 */
+	public function test_details_keep_undecodable_values(): void {
+		$context = $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/?name=caf%E9&ok=caf%C3%A9', '' ) );
+
+		$this->assertSame( [ 'name' => 'caf%E9', 'ok' => 'café' ], array_column( $context['uri_query'], 'value', 'key' ) );
+	}
+
+	/**
+	 * A page past the end of the results, as filtering from a later page asks for, shows the last page instead of nothing.
+	 */
+	public function test_page_past_the_end_shows_last_page(): void {
+		foreach ( [ 'a', 'b', 'c' ] as $data ) {
+			$this->repository->insert( new LogEntry( 'error', 1700000000, 0, '/', $data ) );
+		}
+		$_GET = [ 'paged' => '5' ];
+		$_REQUEST = $_GET;
+
+		$table = $this->table( 2 );
+		$table->prepare_items();
+
+		$this->assertSame( [ 'a' ], array_map( fn ( LogEntry $entry ) => $entry->data, $table->items ) );
+		$this->assertSame( 2, $table->get_pagenum() );
+	}
+
+	/**
+	 * The user filter looks its users up in one query.
+	 */
+	public function test_user_filter_primes_users(): void {
+		$ids = self::factory()->user->create_many( 3 );
+		foreach ( $ids as $id ) {
+			$this->repository->insert( new LogEntry( 'login', 1700000000, $id, '/', '' ) );
+			wp_cache_delete( $id, 'users' );
+		}
+		$table = $this->table();
+		$table->prepare_items();
+
+		$queries = $GLOBALS['wpdb']->num_queries;
+		ob_start();
+		$table->display();
+		ob_end_clean();
+		$this->assertLessThanOrEqual( 6, $GLOBALS['wpdb']->num_queries - $queries, 'Users are fetched together, not one query each.' );
 	}
 
 	/**

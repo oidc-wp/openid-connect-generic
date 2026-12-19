@@ -129,6 +129,13 @@ final class LogsPage {
 			exit;
 		}
 
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only tidies the address.
+		$tidy = $this->tidyAddress( wp_unslash( $_GET ), isset( $_SERVER['REQUEST_URI'] ) ? sanitize_url( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' );
+		if ( $tidy !== null ) {
+			wp_safe_redirect( $tidy );
+			exit;
+		}
+
 		// A page without a menu item has no title for the browser tab until one is set.
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Core reads the page title from this global.
 		$GLOBALS['title'] = __( 'OpenID Connect Client - Logs', 'daggerhart-openid-connect-generic' );
@@ -173,6 +180,22 @@ final class LogsPage {
 		$this->repository->clear();
 
 		return self::url( [ self::CLEARED_ARG => '1' ] );
+	}
+
+	/**
+	 * The table's nonce fields come along with every filter and search; the address without them, as core's list screens do.
+	 *
+	 * @param array<string, mixed> $request    The query arguments, unslashed.
+	 * @param string               $requestUri The requested address.
+	 *
+	 * @return string|null The address to go to instead, or null when it's already tidy.
+	 */
+	public function tidyAddress( array $request, string $requestUri ): ?string {
+		if ( empty( $request['_wp_http_referer'] ) ) {
+			return null;
+		}
+
+		return remove_query_arg( [ '_wp_http_referer', '_wpnonce' ], $requestUri );
 	}
 
 	/**

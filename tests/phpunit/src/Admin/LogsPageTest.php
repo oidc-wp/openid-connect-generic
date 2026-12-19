@@ -373,6 +373,17 @@ class LogsPageTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Filter and search addresses lose the table's nonce fields and keep everything else; tidy addresses stay.
+	 */
+	public function test_tidy_address(): void {
+		$page = $this->page();
+		$uri = '/wp-admin/options-general.php?page=openid-connect-generic-logs&_wpnonce=abc&_wp_http_referer=%2Fwp-admin%2F&log_type=error&s=x';
+
+		$this->assertSame( '/wp-admin/options-general.php?page=openid-connect-generic-logs&log_type=error&s=x', $page->tidyAddress( [ '_wp_http_referer' => '/wp-admin/' ], $uri ) );
+		$this->assertNull( $page->tidyAddress( [ 'log_type' => 'error' ], '/wp-admin/options-general.php?page=openid-connect-generic-logs&log_type=error' ) );
+	}
+
+	/**
 	 * The cleared notice's argument is dropped from addresses like core's own notice arguments.
 	 */
 	public function test_cleared_arg_is_removable(): void {
