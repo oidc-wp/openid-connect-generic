@@ -660,7 +660,7 @@ class OpenID_Connect_Generic_Settings_Page {
 				'list'        => array(
 					__( 'Pages and feeds send them to log in first.', 'daggerhart-openid-connect-generic' ),
 					__( 'The REST API refuses their requests.', 'daggerhart-openid-connect-generic' ),
-					__( 'XML-RPC pingbacks are turned off.', 'daggerhart-openid-connect-generic' ),
+					__( 'They can\'t post comments, and pingbacks and trackbacks are turned off.', 'daggerhart-openid-connect-generic' ),
 				),
 				'type'        => 'checkbox',
 			),

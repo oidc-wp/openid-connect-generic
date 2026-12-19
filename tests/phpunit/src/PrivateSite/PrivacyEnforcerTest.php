@@ -531,4 +531,107 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'wp.getPosts', $private );
 		$this->assertArrayHasKey( 'pingback.ping', $public );
 	}
+
+	/**
+	 * Comments and pings are closed to logged out visitors of a private site, and left as they are otherwise.
+	 */
+	public function test_comments_and_pings_closed_to_logged_out_visitor(): void {
+		wp_set_current_user( 0 );
+		$this->assertFalse( $this->enforcer( true )->commentsOpen( true ) );
+		$this->assertFalse( $this->enforcer( true )->pingsOpen( true ) );
+		$this->assertTrue( $this->enforcer( false )->commentsOpen( true ) );
+		$this->assertTrue( $this->enforcer( false )->pingsOpen( true ) );
+
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertTrue( $this->enforcer( true )->commentsOpen( true ) );
+		$this->assertTrue( $this->enforcer( true )->pingsOpen( true ) );
+		$this->assertFalse( $this->enforcer( true )->commentsOpen( false ) );
+	}
+
+	/**
+	 * A logged out visitor can't post a comment on a private site; WordPress refuses it before saving it.
+	 */
+	public function test_logged_out_comment_refused_when_private(): void {
+		$post = self::factory()->post->create( [ 'comment_status' => 'open' ] );
+		wp_set_current_user( 0 );
+		$comment = [
+			'comment_post_ID' => $post,
+			'author'          => 'Visitor',
+			'email'           => 'visitor@example.com',
+			'comment'         => 'Hello',
+		];
+
+		$this->setRunningPrivacy( true );
+		$this->assertFalse( comments_open( $post ) );
+		$result = wp_handle_comment_submission( $comment );
+		$this->assertWPError( $result );
+		$this->assertSame( 'comment_closed', $result->get_error_code() );
+		$this->assertSame( 0, (int) get_comments_number( $post ) );
+
+		$this->setRunningPrivacy( false );
+		$this->assertTrue( comments_open( $post ) );
+	}
+
+	/**
+	 * Pings stay closed on a private site even when a later callback reopens them.
+	 */
+	public function test_pings_closed_after_other_callbacks(): void {
+		$post = self::factory()->post->create( [ 'ping_status' => 'open' ] );
+		wp_set_current_user( 0 );
+		add_filter( 'pings_open', '__return_true', 999 );
+		add_filter( 'comments_open', '__return_true', 999 );
+
+		$this->setRunningPrivacy( true );
+		$this->assertFalse( pings_open( $post ) );
+		$this->assertFalse( comments_open( $post ) );
+
+		$this->setRunningPrivacy( false );
+		$this->assertTrue( pings_open( $post ) );
+	}
+
+	/**
+	 * Run the request for a URL, stopping at a redirect before its exit.
+	 *
+	 * @param string $url The URL.
+	 *
+	 * @return string|null The redirect location, or null when there was no redirect.
+	 */
+	private function goToRedirect( string $url ): ?string {
+		$stop = function ( string $location ): void {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+		// go_to() unsets $pagenow, which later tests read.
+		$pagenow = $GLOBALS['pagenow'] ?? null;
+
+		try {
+			$this->go_to( $url );
+			return null;
+		} catch ( RuntimeException $redirect ) {
+			return $redirect->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+			$GLOBALS['pagenow'] = $pagenow;
+		}
+	}
+
+	/**
+	 * A logged out trackback request on a private site goes to the login page instead of the post's permalink.
+	 */
+	public function test_trackback_request_redirects_to_login_when_private(): void {
+		$post = self::factory()->post->create();
+		wp_set_current_user( 0 );
+		$trackback = add_query_arg( 'tb', '1', get_permalink( $post ) );
+
+		$this->setRunningPrivacy( true );
+		$this->assertStringStartsWith( wp_login_url(), (string) $this->goToRedirect( $trackback ) );
+		$this->assertNull( $this->goToRedirect( get_permalink( $post ) ), 'Other requests are left to the page redirect.' );
+
+		$this->setRunningPrivacy( false );
+		$this->assertNull( $this->goToRedirect( $trackback ) );
+
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertNull( $this->goToRedirect( $trackback ) );
+	}
 }

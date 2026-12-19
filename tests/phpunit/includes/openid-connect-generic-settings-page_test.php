@@ -654,7 +654,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			preg_match( '/id="enforce_privacy".*?<p class="description">\s*A simple privacy option for sites with basic needs, not a security feature.*?<\/p>\s*<p class="description">For visitors who aren&#039;t logged in:<\/p>\s*<ul class="description openid-connect-generic--field-list">(.*?)<\/ul>/s', $output, $matches )
 		);
 		$this->assertSame( 3, substr_count( $matches[1], '<li>' ) );
-		foreach ( array( 'Pages and feeds send them to log in first.', 'The REST API refuses their requests.', 'XML-RPC pingbacks are turned off.' ) as $item ) {
+		foreach ( array( 'Pages and feeds send them to log in first.', 'The REST API refuses their requests.', 'They can&#039;t post comments, and pingbacks and trackbacks are turned off.' ) as $item ) {
 			$this->assertStringContainsString( $item, $matches[1] );
 		}
 		$this->assertSame( 1, substr_count( $output, 'openid-connect-generic--field-list' ), 'Only fields with a list show one.' );

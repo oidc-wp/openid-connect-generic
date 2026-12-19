@@ -38,6 +38,37 @@ final class PrivacyEnforcer {
 	}
 
 	/**
+	 * Send a logged out visitor's trackback request on a private site to the login page, since wp-trackback.php otherwise redirects to the post's permalink.
+	 *
+	 * Exits when it redirects.
+	 */
+	public function redirectTrackbackIfPrivate(): void {
+		if ( ! is_trackback() || ! $this->isPrivateForVisitor() ) {
+			return;
+		}
+
+		auth_redirect();
+	}
+
+	/**
+	 * Close a private site's comments to logged out visitors, so they can't post one.
+	 *
+	 * @param mixed $open Whether comments are open.
+	 */
+	public function commentsOpen( mixed $open ): mixed {
+		return $this->isPrivateForVisitor() ? false : $open;
+	}
+
+	/**
+	 * Close a private site's pingbacks and trackbacks to logged out visitors, which is everyone who sends one.
+	 *
+	 * @param mixed $open Whether pings are open.
+	 */
+	public function pingsOpen( mixed $open ): mixed {
+		return $this->isPrivateForVisitor() ? false : $open;
+	}
+
+	/**
 	 * Hide a private site's feed content from logged out visitors.
 	 *
 	 * @param mixed $content The feed content, passed on unchanged when the visitor may see it.
