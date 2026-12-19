@@ -107,4 +107,32 @@
 		<exclude-pattern>tests/*</exclude-pattern>
 	</rule>
 
+	<!--
+	#############################################################################
+	NAMESPACED CLASSES IN src/
+	WordPress Coding Standards with these changes: camelCase names, short array
+	syntax, and conditions written variable first instead of Yoda style.
+	#############################################################################
+	-->
+	<rule ref="WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid">
+		<exclude-pattern>*/src/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.NamingConventions.ValidFunctionName.FunctionNameInvalid">
+		<exclude-pattern>*/src/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.NamingConventions.ValidVariableName">
+		<exclude-pattern>*/src/*</exclude-pattern>
+	</rule>
+	<rule ref="Universal.Arrays.DisallowShortArraySyntax">
+		<exclude-pattern>*/src/*</exclude-pattern>
+	</rule>
+	<rule ref="Generic.Arrays.DisallowLongArraySyntax">
+		<include-pattern>*/src/*</include-pattern>
+	</rule>
+	<rule ref="WordPress.PHP.YodaConditions">
+		<exclude-pattern>*/src/*</exclude-pattern>
+	</rule>
+	<rule ref="Generic.ControlStructures.DisallowYodaConditions">
+		<include-pattern>*/src/*</include-pattern>
+	</rule>
 </ruleset>

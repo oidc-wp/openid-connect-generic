@@ -72,7 +72,10 @@
       "includes/openid-connect-generic-option-logger.php",
       "includes/openid-connect-generic-option-settings.php",
       "includes/openid-connect-generic-settings-page.php"
-    ]
+    ],
+    "psr-4": {
+      "OpenIDConnectGeneric\\": "src/"
+    }
   },
   "scripts": {
     "install-codestandards": [
