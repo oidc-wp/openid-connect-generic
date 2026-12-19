@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace OpenIdConnectGeneric\Admin;
 
 use OpenIdConnectGeneric\Logging\LoggingSettings;
+use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
 use OpenIdConnectGeneric\PluginLocation;
 use OpenIdConnectGeneric\View\Renderer;
@@ -49,7 +50,7 @@ final class LogsPage {
 	/**
 	 * How many entries a page shows until the user picks another number.
 	 */
-	private const DEFAULT_PER_PAGE = 100;
+	private const DEFAULT_PER_PAGE = 50;
 
 	/**
 	 * Set up the page.
@@ -86,8 +87,8 @@ final class LogsPage {
 	public function adminMenu(): void {
 		$hook = add_submenu_page(
 			'options-general.php',
-			__( 'OpenID Connect Client Logs', 'daggerhart-openid-connect-generic' ),
-			__( 'OpenID Connect Client Logs', 'daggerhart-openid-connect-generic' ),
+			__( 'OpenID Connect Client - Logs', 'daggerhart-openid-connect-generic' ),
+			__( 'OpenID Connect Client - Logs', 'daggerhart-openid-connect-generic' ),
 			self::CAPABILITY,
 			self::SLUG,
 			[ $this, 'display' ]
@@ -130,7 +131,7 @@ final class LogsPage {
 
 		// A page without a menu item has no title for the browser tab until one is set.
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Core reads the page title from this global.
-		$GLOBALS['title'] = __( 'OpenID Connect Client Logs', 'daggerhart-openid-connect-generic' );
+		$GLOBALS['title'] = __( 'OpenID Connect Client - Logs', 'daggerhart-openid-connect-generic' );
 
 		add_screen_option(
 			'per_page',
@@ -221,6 +222,7 @@ final class LogsPage {
 				'nav'             => $this->nav,
 				'table'           => $table,
 				'logging_enabled' => $this->settings->isEnabled(),
+				'summary'         => $this->summary(),
 				'settings_url'    => PageNav::settingsUrl() . '#logs',
 				'page_slug'       => self::SLUG,
 				'action_url'      => self::url(),
@@ -228,6 +230,58 @@ final class LogsPage {
 				'cleared'         => isset( $_GET[ self::CLEARED_ARG ] ),
 			]
 		);
+	}
+
+	/**
+	 * What the log holds and what it keeps, so administrators can see at a glance whether entries are still being added and how full it is.
+	 *
+	 * @return list<array{label: string, value: string}>
+	 */
+	public function summary(): array {
+		$limit = max( 0, $this->settings->limit() );
+		$total = $this->repository->count( new LogQuery() );
+		$oldest = $this->repository->find( new LogQuery( perPage: 1, newestFirst: false ) );
+		$newest = $this->repository->find( new LogQuery( perPage: 1 ) );
+
+		$stored = $limit > 0
+			/* translators: 1: number of stored log entries, 2: the log limit, 3: percentage of the limit in use. */
+			? sprintf( __( '%1$s of %2$s (%3$s%%)', 'daggerhart-openid-connect-generic' ), number_format_i18n( $total ), number_format_i18n( $limit ), number_format_i18n( min( 100, $total / $limit * 100 ) ) )
+			: number_format_i18n( $total );
+
+		return [
+			[
+				'label' => __( 'Logging', 'daggerhart-openid-connect-generic' ),
+				'value' => $this->settings->isEnabled() ? __( 'On', 'daggerhart-openid-connect-generic' ) : __( 'Off', 'daggerhart-openid-connect-generic' ),
+			],
+			[
+				'label' => __( 'Log Limit', 'daggerhart-openid-connect-generic' ),
+				'value' => number_format_i18n( $limit ),
+			],
+			[
+				'label' => __( 'Entries Stored', 'daggerhart-openid-connect-generic' ),
+				'value' => $stored,
+			],
+			[
+				'label' => __( 'Oldest Entry', 'daggerhart-openid-connect-generic' ),
+				'value' => $oldest ? $this->formatTime( $oldest[0]->time ) : '—',
+			],
+			[
+				'label' => __( 'Newest Entry', 'daggerhart-openid-connect-generic' ),
+				'value' => $newest ? $this->formatTime( $newest[0]->time ) : '—',
+			],
+		];
+	}
+
+	/**
+	 * A summary time, in the same short format as the table.
+	 *
+	 * @param int $time A Unix timestamp.
+	 */
+	private function formatTime( int $time ): string {
+		/* translators: Short date and time format for log entries, see https://www.php.net/manual/datetime.format.php */
+		$formatted = wp_date( __( 'Y-m-d H:i', 'daggerhart-openid-connect-generic' ), $time );
+
+		return is_string( $formatted ) ? $formatted : '';
 	}
 
 	/**

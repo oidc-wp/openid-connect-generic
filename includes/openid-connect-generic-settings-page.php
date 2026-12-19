@@ -960,7 +960,7 @@ class OpenID_Connect_Generic_Settings_Page {
 
 		?>
 		<div class="wrap oidc-settings">
-			<h2><?php print esc_html( get_admin_page_title() ); ?></h2>
+			<h1><?php esc_html_e( 'OpenID Connect Client - Settings', 'daggerhart-openid-connect-generic' ); ?></h1>
 			<?php
 			$page_nav->display( 'settings' );
 

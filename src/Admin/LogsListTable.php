@@ -162,7 +162,7 @@ final class LogsListTable extends \WP_List_Table {
 	 * @param LogEntry $item The entry.
 	 */
 	public function column_type( LogEntry $item ): string {
-		return esc_html( $item->type );
+		return '<code>' . esc_html( $item->type ) . '</code>';
 	}
 
 	/**
@@ -172,7 +172,7 @@ final class LogsListTable extends \WP_List_Table {
 	 */
 	public function column_user( LogEntry $item ): string {
 		if ( $item->userId === 0 ) {
-			return esc_html__( 'Visitor', 'daggerhart-openid-connect-generic' );
+			return '<em class="openid-connect-generic--log-visitor">' . esc_html__( 'Visitor', 'daggerhart-openid-connect-generic' ) . '</em>';
 		}
 
 		$user = get_userdata( $item->userId );
@@ -203,7 +203,7 @@ final class LogsListTable extends \WP_List_Table {
 	 *
 	 * @param LogEntry $item The entry.
 	 *
-	 * @return array{uri_path: string, uri_query: list<array{key: string, value: string}>, response_time: string|null, data_inline: string|null, data_description: string, data_body: string}
+	 * @return array{uri_path: string, uri_query: list<array{key: string, value: string}>, response_time: string|null, data_inline: string|null, data_description: string, data_body: string, data_url: string|null, data_query: list<array{key: string, value: string}>}
 	 */
 	public function detailsContext( LogEntry $item ): array {
 		[ $path, $query ] = array_pad( explode( '?', $item->uri, 2 ), 2, '' );
@@ -250,13 +250,25 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
-	 * How the data is shown: short values inline, anything longer as a description that opens to the full value.
+	 * How the data is shown: short values inline, a URL with a query like the URI, anything longer as a description that opens to the full value.
 	 *
 	 * @param mixed $data The logged data.
 	 *
-	 * @return array{data_inline: string|null, data_description: string, data_body: string}
+	 * @return array{data_inline: string|null, data_description: string, data_body: string, data_url: string|null, data_query: list<array{key: string, value: string}>}
 	 */
 	private function describeData( mixed $data ): array {
+		if ( is_string( $data ) && $this->isUrlWithQuery( $data ) ) {
+			[ $base, $query ] = explode( '?', $data, 2 );
+
+			return [
+				'data_inline'      => null,
+				'data_description' => '',
+				'data_body'        => '',
+				'data_url'         => $base,
+				'data_query'       => $this->queryPairs( $query ),
+			];
+		}
+
 		if ( is_string( $data ) ) {
 			if ( mb_strlen( $data ) <= self::INLINE_TEXT_LENGTH && ! preg_match( '/[\r\n]/', $data ) ) {
 				return $this->inlineData( $data );
@@ -267,6 +279,8 @@ final class LogsListTable extends \WP_List_Table {
 				/* translators: %s: a number of characters. */
 				'data_description' => sprintf( _n( 'text, %s character', 'text, %s characters', mb_strlen( $data ), 'daggerhart-openid-connect-generic' ), number_format_i18n( mb_strlen( $data ) ) ),
 				'data_body'        => $data,
+				'data_url'         => null,
+				'data_query'       => [],
 			];
 		}
 
@@ -289,6 +303,8 @@ final class LogsListTable extends \WP_List_Table {
 			'data_inline'      => null,
 			'data_description' => $description,
 			'data_body'        => (string) wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),
+			'data_url'         => null,
+			'data_query'       => [],
 		];
 	}
 
@@ -297,14 +313,31 @@ final class LogsListTable extends \WP_List_Table {
 	 *
 	 * @param string $text The data as text.
 	 *
-	 * @return array{data_inline: string, data_description: string, data_body: string}
+	 * @return array{data_inline: string, data_description: string, data_body: string, data_url: null, data_query: array{}}
 	 */
 	private function inlineData( string $text ): array {
 		return [
 			'data_inline'      => $text,
 			'data_description' => '',
 			'data_body'        => '',
+			'data_url'         => null,
+			'data_query'       => [],
 		];
+	}
+
+	/**
+	 * Whether the text is a single web address with a query, which reads better split into its parts.
+	 *
+	 * @param string $text The text.
+	 */
+	private function isUrlWithQuery( string $text ): bool {
+		if ( preg_match( '/\s/', $text ) || ! str_contains( $text, '?' ) ) {
+			return false;
+		}
+
+		$parts = wp_parse_url( $text );
+
+		return is_array( $parts ) && isset( $parts['host'], $parts['query'] ) && in_array( strtolower( $parts['scheme'] ?? '' ), [ 'http', 'https' ], true );
 	}
 
 	/**

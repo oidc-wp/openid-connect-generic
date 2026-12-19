@@ -142,7 +142,7 @@ class LogsListTableTest extends WP_UnitTestCase {
 		$userId = self::factory()->user->create( [ 'user_login' => 'logged.user' ] );
 		$table = $this->table();
 
-		$this->assertSame( 'Visitor', $table->column_user( new LogEntry( 'x', 0, 0, '/', '' ) ) );
+		$this->assertSame( '<em class="openid-connect-generic--log-visitor">Visitor</em>', $table->column_user( new LogEntry( 'x', 0, 0, '/', '' ) ) );
 		$this->assertSame(
 			'<a href="' . esc_url( get_edit_user_link( $userId ) ) . '">logged.user</a>',
 			$table->column_user( new LogEntry( 'x', 0, $userId, '/', '' ) )
@@ -161,10 +161,10 @@ class LogsListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The type is escaped.
+	 * The type is code, escaped.
 	 */
 	public function test_type_column_is_escaped(): void {
-		$this->assertSame( '&lt;b&gt;type&lt;/b&gt;', $this->table()->column_type( new LogEntry( '<b>type</b>', 0, 0, '/', '' ) ) );
+		$this->assertSame( '<code>&lt;b&gt;type&lt;/b&gt;</code>', $this->table()->column_type( new LogEntry( '<b>type</b>', 0, 0, '/', '' ) ) );
 	}
 
 	/**
@@ -247,6 +247,10 @@ class LogsListTableTest extends WP_UnitTestCase {
 			'null'           => [ null, 'null', '', '' ],
 			'empty array'    => [ [], '[]', '', '' ],
 			'list'           => [ [ 'a', 'b' ], null, 'list, 2 items', "[\n    \"a\",\n    \"b\"\n]" ],
+			'URL with query' => [ 'https://idp.example.com/auth?client_id=wp', null, '', '' ],
+			'short URL'      => [ 'https://idp.example.com/auth', 'https://idp.example.com/auth', '', '' ],
+			'not a web URL'  => [ 'ftp://idp.example.com/x?' . str_repeat( 'a', 80 ), null, 'text, 104 characters', 'ftp://idp.example.com/x?' . str_repeat( 'a', 80 ) ],
+			'URL in text'    => [ 'see https://idp.example.com/auth?a=1', 'see https://idp.example.com/auth?a=1', '', '' ],
 			'object'         => [ [ 'url' => 'https://idp.example.com/é' ], null, 'object, 1 key', "{\n    \"url\": \"https://idp.example.com/é\"\n}" ],
 		];
 	}
@@ -267,6 +271,35 @@ class LogsListTableTest extends WP_UnitTestCase {
 		$this->assertSame( $inline, $context['data_inline'] );
 		$this->assertSame( $description, $context['data_description'] );
 		$this->assertSame( $body, $context['data_body'] );
+	}
+
+	/**
+	 * Data that is a web address with a query splits like the URI.
+	 */
+	public function test_details_split_url_data(): void {
+		$context = $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/', 'https://idp.example.com/auth?response_type=code&scope=openid%20email&redirect_uri=https%3A%2F%2Fsite.example.com%2Fcb' ) );
+
+		$this->assertSame( 'https://idp.example.com/auth', $context['data_url'] );
+		$this->assertSame(
+			[ 'response_type' => 'code', 'scope' => 'openid email', 'redirect_uri' => 'https://site.example.com/cb' ],
+			array_column( $context['data_query'], 'value', 'key' )
+		);
+
+		$cell = $this->table()->column_details( new LogEntry( 'x', 0, 0, '/', 'https://idp.example.com/auth?a=<b>' ) );
+		$this->assertMatchesRegularExpression( '#Data:</span> <code>https://idp.example.com/auth\?</code></summary>#', $cell );
+		$this->assertMatchesRegularExpression( '#<dt>a</dt>\s*<dd>&lt;b&gt;</dd>#', $cell );
+
+		$this->assertNull( $this->table()->detailsContext( new LogEntry( 'x', 0, 0, '/', 'short' ) )['data_url'] );
+	}
+
+	/**
+	 * The response time comes first in the details, before the URI and data.
+	 */
+	public function test_details_start_with_response_time(): void {
+		$cell = $this->table()->column_details( new LogEntry( 'x', 0, 0, '/plain', 'short', 0.25 ) );
+
+		$this->assertLessThan( strpos( $cell, 'URI:' ), strpos( $cell, 'Response time:' ) );
+		$this->assertLessThan( strpos( $cell, 'Data:' ), strpos( $cell, 'URI:' ) );
 	}
 
 	/**

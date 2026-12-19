@@ -192,6 +192,72 @@ class LogsPageTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The summary gives logging's state, the limit, how full the log is and the span of its entries.
+	 */
+	public function test_summary(): void {
+		update_option( 'timezone_string', 'UTC' );
+		$this->repository->insert( new LogEntry( 'error', 1700003600, 0, '/', 'newer entry' ) );
+		$page = new LogsPage(
+			$this->repository,
+			new LoggingSettings(
+				new ArraySettingsReader(
+					[
+						'enable_logging' => 1,
+						'log_limit'      => 8,
+					]
+				)
+			),
+			OpenID_Connect_Generic::container()->get( Renderer::class ),
+			OpenID_Connect_Generic::container()->get( PageNav::class ),
+			OpenID_Connect_Generic::container()->get( PluginLocation::class ),
+			'1.0.0'
+		);
+
+		$this->assertSame(
+			[
+				'Logging'        => 'On',
+				'Log Limit'      => '8',
+				'Entries Stored' => '2 of 8 (25%)',
+				'Oldest Entry'   => '2023-11-14 22:13',
+				'Newest Entry'   => '2023-11-14 23:13',
+			],
+			array_column( $page->summary(), 'value', 'label' )
+		);
+	}
+
+	/**
+	 * With an empty log and logging off, the summary says so without dates.
+	 */
+	public function test_summary_empty_log(): void {
+		$this->repository->clear();
+
+		$this->assertSame(
+			[
+				'Logging'        => 'Off',
+				'Log Limit'      => '10,000',
+				'Entries Stored' => '0 of 10,000 (0%)',
+				'Oldest Entry'   => '—',
+				'Newest Entry'   => '—',
+			],
+			array_column( $this->page( false )->summary(), 'value', 'label' )
+		);
+	}
+
+	/**
+	 * The page shows the summary above the table, with a link to the logging settings.
+	 */
+	public function test_display_shows_summary(): void {
+		$this->logInAs( 'administrator' );
+		set_current_screen( 'settings_page_' . LogsPage::SLUG );
+
+		$output = $this->display( $this->page() );
+
+		$this->assertMatchesRegularExpression( '#<dt>Entries Stored</dt>\s*<dd>1 of 10,000 \(0%\)</dd>#', $output );
+		$this->assertStringContainsString( '<h1>OpenID Connect Client - Logs</h1>', $output );
+		$this->assertLessThan( strpos( $output, '<table' ), strpos( $output, 'openid-connect-generic--logs-summary' ) );
+	}
+
+	/**
 	 * With logging off, the page says so and still lists the entries.
 	 */
 	public function test_display_notes_logging_is_off(): void {
@@ -253,7 +319,7 @@ class LogsPageTest extends WP_UnitTestCase {
 
 		$this->page()->load();
 
-		$this->assertSame( 'OpenID Connect Client Logs', $GLOBALS['title'] );
+		$this->assertSame( 'OpenID Connect Client - Logs', $GLOBALS['title'] );
 		$this->assertSame( LogsPage::PER_PAGE_OPTION, get_current_screen()->get_option( 'per_page', 'option' ) );
 		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-logs', 'enqueued' ) );
 		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
@@ -273,20 +339,20 @@ class LogsPageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without a choice in Screen Options, the table shows 100 entries a page.
+	 * Without a choice in Screen Options, the table shows 50 entries a page.
 	 */
-	public function test_display_shows_100_per_page_by_default(): void {
+	public function test_display_shows_50_per_page_by_default(): void {
 		$this->logInAs( 'administrator' );
 		set_current_screen( 'settings_page_' . LogsPage::SLUG );
-		for ( $i = 1; $i <= 100; $i++ ) {
+		for ( $i = 1; $i <= 50; $i++ ) {
 			$this->repository->insert( new LogEntry( 'error', 1700000000, 0, '/', "entry {$i}" ) );
 		}
 
 		$output = $this->display( $this->page() );
 
-		$this->assertMatchesRegularExpression( '#Data:</span> entry 100\s*</div>#', $output );
+		$this->assertMatchesRegularExpression( '#Data:</span> entry 50\s*</div>#', $output );
 		$this->assertMatchesRegularExpression( '#Data:</span> entry 1\s*</div>#', $output );
-		$this->assertStringNotContainsString( 'kept entry', $output, 'The 101st entry is on page 2.' );
+		$this->assertStringNotContainsString( 'kept entry', $output, 'The 51st entry is on page 2.' );
 	}
 
 	/**

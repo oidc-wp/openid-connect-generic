@@ -727,6 +727,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'class="current" aria-current="page">Settings</a>', $output );
 		$this->assertStringContainsString( '<a href="' . $logs_url . '">Logs</a>', $output );
 		$this->assertStringNotContainsString( 'logger-table', $output );
+		$this->assertStringContainsString( '<h1>OpenID Connect Client - Settings</h1>', $output );
 		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
 	}
 
