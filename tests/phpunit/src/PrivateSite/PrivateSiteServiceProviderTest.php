@@ -43,16 +43,32 @@ class PrivateSiteServiceProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The provider adds no hooks: the released privacy callbacks stay on the main class.
+	 * The provider leaves the page and feed hooks to the main class, where the released callbacks stay.
 	 */
-	public function test_boot_adds_no_privacy_hooks(): void {
+	public function test_boot_leaves_page_and_feed_hooks(): void {
 		$before = $this->countPrivacyCallbacks();
 		$container = new Container();
+		$container->set( SettingsReaderInterface::class, fn () => new LegacySettingsReader( fn () => new OpenID_Connect_Generic_Option_Settings( [] ) ) );
 		$provider = new PrivateSiteServiceProvider();
 		$provider->register( $container );
 		$provider->boot( $container );
 
 		$this->assertSame( $before, $this->countPrivacyCallbacks() );
+	}
+
+	/**
+	 * The provider hooks the REST and XML-RPC checks on its enforcer.
+	 */
+	public function test_boot_hooks_rest_and_xmlrpc(): void {
+		$container = new Container();
+		$container->set( SettingsReaderInterface::class, fn () => new LegacySettingsReader( fn () => new OpenID_Connect_Generic_Option_Settings( [] ) ) );
+		$provider = new PrivateSiteServiceProvider();
+		$provider->register( $container );
+		$provider->boot( $container );
+		$enforcer = $container->get( PrivacyEnforcer::class );
+
+		$this->assertSame( 0, has_filter( 'rest_pre_dispatch', [ $enforcer, 'restPreDispatch' ] ) );
+		$this->assertSame( 999, has_filter( 'xmlrpc_methods', [ $enforcer, 'xmlrpcMethods' ] ) );
 	}
 
 	/**

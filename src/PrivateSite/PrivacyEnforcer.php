@@ -51,6 +51,57 @@ final class PrivacyEnforcer {
 	}
 
 	/**
+	 * Refuse a private site's REST API to logged out visitors, unless a site has kept the request public.
+	 *
+	 * Only requests WordPress serves through the REST API are checked, so PHP code that calls rest_do_request() itself, such as a cron job, still works.
+	 *
+	 * @param mixed            $result  A response from an earlier callback, which is kept, or null.
+	 * @param \WP_REST_Server  $server  The REST server.
+	 * @param \WP_REST_Request $request The request to dispatch.
+	 */
+	public function restPreDispatch( mixed $result, \WP_REST_Server $server, \WP_REST_Request $request ): mixed {
+		if ( $result !== null || ! wp_is_serving_rest_request() || ! $this->isPrivateForVisitor() ) {
+			return $result;
+		}
+
+		/**
+		 * Keep a REST API request public while privacy mode is on.
+		 *
+		 * @param bool             $public  Whether logged out visitors may make the request. Default false.
+		 * @param \WP_REST_Request $request The request, with its route, method and parameters.
+		 */
+		if ( (bool) apply_filters( 'openid-connect-generic-private-site-rest-is-public', false, $request ) ) {
+			return $result;
+		}
+
+		// A response, not a WP_Error: in batch requests the result goes to rest_post_dispatch callbacks that accept only responses.
+		return rest_convert_error_to_response(
+			new \WP_Error(
+				'rest_not_logged_in',
+				__( 'You must be logged in to use the REST API on this site.', 'daggerhart-openid-connect-generic' ),
+				[ 'status' => 401 ]
+			)
+		);
+	}
+
+	/**
+	 * Remove the XML-RPC pingback methods from a private site, since they answer logged out visitors without credentials.
+	 *
+	 * Methods that take credentials stay, because they already require a login.
+	 *
+	 * @param mixed $methods The XML-RPC methods, by name.
+	 */
+	public function xmlrpcMethods( mixed $methods ): mixed {
+		if ( ! is_array( $methods ) || ! $this->settings->isEnabled() ) {
+			return $methods;
+		}
+
+		unset( $methods['pingback.ping'], $methods['pingback.extensions.getPingbacks'] );
+
+		return $methods;
+	}
+
+	/**
 	 * Whether the site is private and the visitor is logged out.
 	 */
 	private function isPrivateForVisitor(): bool {

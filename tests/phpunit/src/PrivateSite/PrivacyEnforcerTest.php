@@ -13,7 +13,12 @@ use OpenID_Connect_Generic_Option_Settings;
 use OpenIdConnectGeneric\PrivateSite\PrivacyEnforcer;
 use OpenIdConnectGeneric\PrivateSite\PrivateSiteSettings;
 use OpenIdConnectGeneric\Settings\LegacySettingsReader;
+use OpenID_Connect_Generic;
+use ReflectionProperty;
 use RuntimeException;
+use WP_Application_Passwords;
+use WP_REST_Request;
+use WP_REST_Response;
 use WP_UnitTestCase;
 
 /**
@@ -25,8 +30,54 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	 * Clean up the request.
 	 */
 	public function tear_down(): void {
-		unset( $_GET['action'] );
+		unset( $_GET['action'], $_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'] );
+		if ( $this->runningPrivacy !== null ) {
+			$this->runningSettings()->enforce_privacy = $this->runningPrivacy;
+			$this->runningPrivacy = null;
+		}
 		parent::tear_down();
+	}
+
+	/**
+	 * The running plugin's privacy setting before a test changed it.
+	 *
+	 * @var mixed
+	 */
+	private mixed $runningPrivacy = null;
+
+	/**
+	 * The running plugin's settings, which the hooked REST and XML-RPC callbacks read.
+	 */
+	private function runningSettings(): \OpenID_Connect_Generic_Option_Settings {
+		$property = new ReflectionProperty( OpenID_Connect_Generic::class, 'settings' );
+		$property->setAccessible( true );
+		return $property->getValue( OpenID_Connect_Generic::instance() );
+	}
+
+	/**
+	 * Turn privacy mode on or off for the running plugin, restored after the test.
+	 *
+	 * @param bool $enabled Whether privacy mode is on.
+	 */
+	private function setRunningPrivacy( bool $enabled ): void {
+		$settings = $this->runningSettings();
+		if ( $this->runningPrivacy === null ) {
+			$this->runningPrivacy = $settings->enforce_privacy ?? 0;
+		}
+		$settings->enforce_privacy = $enabled ? 1 : 0;
+	}
+
+	/**
+	 * Dispatch a REST request as the REST API would serve it.
+	 *
+	 * @param string $method The HTTP method.
+	 * @param string $route  The route.
+	 */
+	private function dispatch( string $method, string $route ): WP_REST_Response {
+		if ( ! defined( 'REST_REQUEST' ) ) {
+			define( 'REST_REQUEST', true );
+		}
+		return rest_get_server()->dispatch( new WP_REST_Request( $method, $route ) );
 	}
 
 	/**
@@ -193,5 +244,207 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$object->enforce_privacy = 1;
 
 		$this->assertSame( 'Private site', $enforcer->feedContent( 'Secret' ) );
+	}
+
+	/**
+	 * A logged out REST request to a private site is refused with 401.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_refused_for_logged_out_visitor(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+
+		$response = $this->dispatch( 'GET', '/wp/v2/posts' );
+
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_not_logged_in', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Logged in users, and nobody while privacy mode is off, are refused nothing.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_allowed_for_logged_in_user_and_when_off(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+
+		$this->setRunningPrivacy( false );
+		wp_set_current_user( 0 );
+		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * A request signed in with an application password counts as logged in.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_allowed_with_application_password(): void {
+		define( 'REST_REQUEST', true );
+		add_filter( 'wp_is_application_passwords_available', '__return_true' );
+		$this->setRunningPrivacy( true );
+		$user = self::factory()->user->create_and_get();
+		[ $password ] = WP_Application_Passwords::create_new_application_password( $user->ID, [ 'name' => 'Test' ] );
+		$_SERVER['PHP_AUTH_USER'] = $user->user_login;
+		$_SERVER['PHP_AUTH_PW'] = $password;
+
+		// Let WordPress determine the user from the request, as it does for a real API request.
+		$GLOBALS['current_user'] = null;
+
+		$this->assertSame( $user->ID, get_current_user_id() );
+		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * A response an earlier callback already gave is kept.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_keeps_earlier_result(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		add_filter( 'rest_pre_dispatch', fn () => new WP_REST_Response( 'earlier', 200 ), -1 );
+
+		$response = $this->dispatch( 'GET', '/wp/v2/posts' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'earlier', $response->get_data() );
+	}
+
+	/**
+	 * The filter receives each request and can keep it public.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_filter_keeps_request_public(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		$received = [];
+		add_filter(
+			'openid-connect-generic-private-site-rest-is-public',
+			function ( $public, $request ) use ( &$received ) {
+				$received[] = [ $public, $request->get_method(), $request->get_route() ];
+				return $request->get_route() === '/wp/v2/types';
+			},
+			10,
+			2
+		);
+
+		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/types' )->get_status() );
+		$this->assertSame( 401, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+		$this->assertSame( [ [ false, 'GET', '/wp/v2/types' ], [ false, 'GET', '/wp/v2/posts' ] ], $received );
+	}
+
+	/**
+	 * Each request in a batch is checked, even when the batch route itself is kept public.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_checks_each_batch_request(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->dispatch( 'POST', '/batch/v1' )->get_status() );
+
+		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn ( $public, $request ) => $request->get_route() === '/batch/v1', 10, 2 );
+		$request = new WP_REST_Request( 'POST', '/batch/v1' );
+		$request->set_body_params(
+			[
+				'requests' => [
+					[
+						'method' => 'POST',
+						'path'   => '/wp/v2/posts',
+						'body'   => [ 'title' => 'Batched' ],
+					],
+				],
+			]
+		);
+
+		$data = rest_get_server()->dispatch( $request )->get_data();
+
+		$this->assertSame( 401, $data['responses'][0]['status'] );
+		$this->assertSame( 'rest_not_logged_in', $data['responses'][0]['body']['code'] );
+	}
+
+	/**
+	 * Responses embedded in a public response are checked on their own.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_checks_embedded_requests(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		self::factory()->post->create( [ 'post_author' => self::factory()->user->create() ] );
+		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn ( $public, $request ) => $request->get_route() === '/wp/v2/posts', 10, 2 );
+
+		$response = $this->dispatch( 'GET', '/wp/v2/posts' );
+		$data = rest_get_server()->response_to_data( $response, true );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'rest_not_logged_in', $data[0]['_embedded']['author'][0]['code'] );
+	}
+
+	/**
+	 * PHP code that calls the REST API itself, outside a REST request, is not refused.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_allows_internal_requests(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+
+		$this->assertFalse( wp_is_serving_rest_request() );
+		$this->assertSame( 200, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/posts' ) )->get_status() );
+	}
+
+	/**
+	 * The plugin's own endpoints are not REST routes, so refusing the REST API can't block login or back-channel logout.
+	 */
+	public function test_plugin_has_no_rest_routes(): void {
+		foreach ( array_keys( rest_get_server()->get_routes() ) as $route ) {
+			$this->assertStringNotContainsString( 'openid-connect', $route );
+		}
+	}
+
+	/**
+	 * The pingback methods are removed while privacy mode is on, and every other method is kept.
+	 */
+	public function test_xmlrpc_pingbacks_removed_when_private(): void {
+		$methods = [
+			'pingback.ping'                    => 'this:pingback_ping',
+			'pingback.extensions.getPingbacks' => 'this:pingback_extensions_getPingbacks',
+			'wp.getPosts'                      => 'this:wp_getPosts',
+		];
+
+		$this->assertSame( [ 'wp.getPosts' => 'this:wp_getPosts' ], $this->enforcer( true )->xmlrpcMethods( $methods ) );
+		$this->assertSame( $methods, $this->enforcer( false )->xmlrpcMethods( $methods ) );
+		$this->assertNull( $this->enforcer( true )->xmlrpcMethods( null ) );
+	}
+
+	/**
+	 * The XML-RPC server offers no pingback methods while privacy mode is on.
+	 */
+	public function test_xmlrpc_server_without_pingbacks_when_private(): void {
+		require_once ABSPATH . WPINC . '/class-IXR.php';
+		require_once ABSPATH . WPINC . '/class-wp-xmlrpc-server.php';
+
+		$this->setRunningPrivacy( true );
+		$private = ( new \wp_xmlrpc_server() )->methods;
+		$this->setRunningPrivacy( false );
+		$public = ( new \wp_xmlrpc_server() )->methods;
+
+		$this->assertArrayNotHasKey( 'pingback.ping', $private );
+		$this->assertArrayNotHasKey( 'pingback.extensions.getPingbacks', $private );
+		$this->assertArrayHasKey( 'wp.getPosts', $private );
+		$this->assertArrayHasKey( 'pingback.ping', $public );
 	}
 }
