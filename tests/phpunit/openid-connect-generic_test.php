@@ -431,4 +431,97 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 
 	}
 
+	/**
+	 * Run init() on a new plugin instance with a settings filter, and return the settings the instance holds afterwards.
+	 *
+	 * The constructor replaces the plugin instance, so the running one is put back afterwards.
+	 *
+	 * @param OpenID_Connect_Generic_Option_Settings $settings The settings to construct the plugin with.
+	 * @param callable                               $callback The 'openid-connect-generic-settings' callback.
+	 *
+	 * @return OpenID_Connect_Generic_Option_Settings
+	 */
+	private function init_with_settings_filter( $settings, $callback ) {
+
+		$previous = OpenID_Connect_Generic::instance();
+		$instance = new ReflectionProperty( OpenID_Connect_Generic::class, '_instance' );
+		$instance->setAccessible( true );
+		$property = new ReflectionProperty( OpenID_Connect_Generic::class, 'settings' );
+		$property->setAccessible( true );
+
+		add_filter( 'openid-connect-generic-settings', $callback );
+
+		try {
+			$plugin = new OpenID_Connect_Generic( $settings, new OpenID_Connect_Generic_Option_Logger() );
+			$plugin->init();
+			return $property->getValue( $plugin );
+		} finally {
+			remove_filter( 'openid-connect-generic-settings', $callback );
+			$instance->setValue( null, $previous );
+		}
+
+	}
+
+	/**
+	 * Test the settings filter fires once in init() with the plugin's settings object.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_settings_filter_receives_settings_in_init() {
+
+		$settings = new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'original' ) );
+		$received = array();
+
+		$this->init_with_settings_filter(
+			$settings,
+			function ( $value ) use ( &$received ) {
+				$received[] = $value;
+				return $value;
+			}
+		);
+
+		$this->assertCount( 1, $received );
+		$this->assertSame( $settings, $received[0] );
+
+	}
+
+	/**
+	 * Test a settings object returned by the filter replaces the plugin's settings.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_settings_filter_replacement_takes_effect() {
+
+		$replacement = new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'replaced' ) );
+
+		$result = $this->init_with_settings_filter(
+			new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'original' ) ),
+			function () use ( $replacement ) {
+				return $replacement;
+			}
+		);
+
+		$this->assertSame( $replacement, $result );
+
+	}
+
+	/**
+	 * Test a change the filter makes to the settings object in place is kept.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_settings_filter_change_in_place_takes_effect() {
+
+		$result = $this->init_with_settings_filter(
+			new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'original' ) ),
+			function ( $settings ) {
+				$settings->client_id = 'changed';
+				return $settings;
+			}
+		);
+
+		$this->assertSame( 'changed', $result->client_id );
+
+	}
+
 }
