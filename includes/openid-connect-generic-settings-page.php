@@ -655,7 +655,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			'enforce_privacy'   => array(
 				'title'       => __( 'Enforce Privacy', 'daggerhart-openid-connect-generic' ),
 				'label'       => __( 'Only show the site to logged in users', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Everyone else is sent to log in first.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'Everyone else is sent to log in first, and can\'t read the site through its feeds or REST API. This is a simple privacy feature; sites that need more protection should use a dedicated plugin.', 'daggerhart-openid-connect-generic' ),
 				'type'        => 'checkbox',
 			),
 			'password_login'    => array(
