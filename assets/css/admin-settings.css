@@ -270,3 +270,15 @@
 	background: #fff;
 	box-shadow: inset 0 -1px 0 #c3c4c7;
 }
+
+/* Show a setting's list of details as a bulleted list under its description; core admin styles remove bullets and indents from lists. */
+.openid-connect-generic--field-list {
+	margin: 0.5em 0 0;
+	padding-left: 2em;
+	list-style: disc outside;
+}
+
+.openid-connect-generic--field-list li {
+	margin: 0 0 0.25em;
+	list-style: inherit;
+}

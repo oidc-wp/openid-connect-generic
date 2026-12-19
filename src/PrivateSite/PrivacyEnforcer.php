@@ -51,6 +51,59 @@ final class PrivacyEnforcer {
 	}
 
 	/**
+	 * Refuse a private site's REST API to logged out visitors, unless a site has kept the request public.
+	 *
+	 * Every request dispatched while WordPress serves the REST API is checked, including embedded, batched and nested ones, so a request kept public doesn't open the routes it calls. PHP code that calls rest_do_request() outside the REST API, such as a cron job, isn't checked. Preflight OPTIONS requests describe routes, not content, and browsers send them without credentials, so they are answered as usual.
+	 *
+	 * @param mixed $result  A response from an earlier callback, which is kept, or an empty value.
+	 * @param mixed $server  The REST server.
+	 * @param mixed $request The request to dispatch; anything else is passed over.
+	 */
+	public function restPreDispatch( mixed $result, mixed $server = null, mixed $request = null ): mixed {
+		if ( ! empty( $result ) || ! $request instanceof \WP_REST_Request || ! wp_is_serving_rest_request() || $request->get_method() === 'OPTIONS' || ! $this->isPrivateForVisitor() ) {
+			return $result;
+		}
+
+		/**
+		 * Keep a REST API request public while privacy mode is on.
+		 *
+		 * Only true makes the request public, so a callback that returns anything else keeps the site private.
+		 *
+		 * @param bool             $public  Whether logged out visitors may make the request. Default false.
+		 * @param \WP_REST_Request $request The request, with its route, method and parameters.
+		 */
+		if ( apply_filters( 'openid-connect-generic-private-site-rest-is-public', false, $request ) === true ) {
+			return $result;
+		}
+
+		// A response, not a WP_Error: in batch requests the result goes to rest_post_dispatch callbacks that accept only responses.
+		return rest_convert_error_to_response(
+			new \WP_Error(
+				'rest_not_logged_in',
+				__( 'You must be logged in to use the REST API on this site.', 'daggerhart-openid-connect-generic' ),
+				[ 'status' => 401 ]
+			)
+		);
+	}
+
+	/**
+	 * Remove the XML-RPC pingback methods from a private site, since they answer logged out visitors without credentials.
+	 *
+	 * Methods that take credentials stay, because they already require a login.
+	 *
+	 * @param mixed $methods The XML-RPC methods, by name.
+	 */
+	public function xmlrpcMethods( mixed $methods ): mixed {
+		if ( ! is_array( $methods ) || ! $this->settings->isEnabled() ) {
+			return $methods;
+		}
+
+		unset( $methods['pingback.ping'], $methods['pingback.extensions.getPingbacks'] );
+
+		return $methods;
+	}
+
+	/**
 	 * Whether the site is private and the visitor is logged out.
 	 */
 	private function isPrivateForVisitor(): bool {

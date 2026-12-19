@@ -642,6 +642,48 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The privacy setting says what it doesn't cover, and lists what it makes private after its description.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_privacy_setting_lists_what_it_covers() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$this->assertSame(
+			1,
+			preg_match( '/id="enforce_privacy".*?<p class="description">\s*This is a simple privacy feature.*?<\/p>\s*<ul class="description openid-connect-generic--field-list">(.*?)<\/ul>/s', $output, $matches )
+		);
+		$this->assertSame( 3, substr_count( $matches[1], '<li>' ) );
+		foreach ( array( 'Pages and feeds send them to log in first.', 'The REST API refuses their requests.', 'XML-RPC pingbacks are turned off.' ) as $item ) {
+			$this->assertStringContainsString( $item, $matches[1] );
+		}
+		$this->assertSame( 1, substr_count( $output, 'openid-connect-generic--field-list' ), 'Only fields with a list show one.' );
+	}
+
+	/**
+	 * A field's list items are shown as text, so markup added through the fields filter is escaped, and items that aren't text are skipped.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_field_list_items_are_escaped() {
+		$callback = function ( $fields ) {
+			$fields['enforce_privacy']['list'] = array( '<b>bold</b>', array( 'not text' ), 42 );
+			return $fields;
+		};
+		add_filter( 'openid-connect-generic-settings-fields', $callback );
+
+		try {
+			$output = $this->render_settings_page( $this->create_settings_page() );
+		} finally {
+			remove_filter( 'openid-connect-generic-settings-fields', $callback );
+		}
+
+		$this->assertStringContainsString( '<li>&lt;b&gt;bold&lt;/b&gt;</li>', $output );
+		$this->assertStringContainsString( '<li>42</li>', $output );
+		$this->assertStringNotContainsString( 'Array', $output );
+	}
+
+	/**
 	 * Every address to copy has a copy button for it, hidden until the script shows it.
 	 *
 	 * @group SettingsPageTests

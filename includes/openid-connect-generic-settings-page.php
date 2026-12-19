@@ -655,7 +655,12 @@ class OpenID_Connect_Generic_Settings_Page {
 			'enforce_privacy'   => array(
 				'title'       => __( 'Enforce Privacy', 'daggerhart-openid-connect-generic' ),
 				'label'       => __( 'Only show the site to logged in users', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Everyone else is sent to log in first.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'This is a simple privacy feature. It doesn\'t protect uploaded files, WPGraphQL, or features other plugins offer to visitors who aren\'t logged in, such as forms. Sites that need more protection (or less) should use a dedicated plugin instead of this feature. For visitors who aren\'t logged in:', 'daggerhart-openid-connect-generic' ),
+				'list'        => array(
+					__( 'Pages and feeds send them to log in first.', 'daggerhart-openid-connect-generic' ),
+					__( 'The REST API refuses their requests.', 'daggerhart-openid-connect-generic' ),
+					__( 'XML-RPC pingbacks are turned off.', 'daggerhart-openid-connect-generic' ),
+				),
 				'type'        => 'checkbox',
 			),
 			'password_login'    => array(
@@ -1306,6 +1311,8 @@ class OpenID_Connect_Generic_Settings_Page {
 	/**
 	 * Output the field description, and example if present.
 	 *
+	 * A field's optional 'list' of plain text items is shown as a list after the description; other items are skipped.
+	 *
 	 * @param array $field The settings field definition array.
 	 *
 	 * @return void
@@ -1332,6 +1339,15 @@ class OpenID_Connect_Generic_Settings_Page {
 				</strong>
 			<?php endif; ?>
 		</p>
+		<?php if ( ! empty( $field['list'] ) && is_array( $field['list'] ) ) : ?>
+			<ul class="description openid-connect-generic--field-list">
+				<?php foreach ( $field['list'] as $item ) : ?>
+					<?php if ( is_scalar( $item ) ) : ?>
+						<li><?php print esc_html( (string) $item ); ?></li>
+					<?php endif; ?>
+				<?php endforeach; ?>
+			</ul>
+		<?php endif; ?>
 		<?php
 	}
 
