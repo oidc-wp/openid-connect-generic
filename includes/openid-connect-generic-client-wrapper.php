@@ -290,7 +290,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 
 		$url = apply_filters( 'openid-connect-generic-auth-url', $url );
 		$url = esc_url_raw( $url );
-		$this->logger->log( $url, 'make_authentication_url' );
+		$this->logger->log( $url, 'authentication-url-built' );
 
 		$browser_id = $this->client->ensure_browser_id();
 		if ( ! empty( $browser_id ) ) {
@@ -613,8 +613,8 @@ class OpenID_Connect_Generic_Client_Wrapper {
 
 			if ( $is_retryable && ! $already_retried ) {
 				// Log the original error before retrying.
-				$this->logger->log( $authentication_request, 'retry' );
-				$this->logger->log( "Retrying authentication due to IDP error: {$error_code}", 'retry' );
+				$this->logger->log( $authentication_request, 'authentication-retry' );
+				$this->logger->log( "Retrying authentication due to IDP error: {$error_code}", 'authentication-retry' );
 
 				// Build a fresh authentication URL and append a retry flag
 				// to prevent infinite redirect loops (max 1 retry).
@@ -748,10 +748,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		$this->logger->log( "Successful login for: {$user->user_login} ({$user->ID})", 'login-success', $end_time - $start_time );
 
 		// Allow plugins / themes to take action once a user is logged in.
-		$start_time = microtime( true );
 		do_action( 'openid-connect-generic-user-logged-in', $user );
-		$end_time = microtime( true );
-		$this->logger->log( 'openid-connect-generic-user-logged-in', 'do_action', $end_time - $start_time );
 
 		// Default redirect to the homepage.
 		$redirect_url = home_url();
@@ -964,7 +961,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		$result = $this->backchannel_logout( $logout_token );
 
 		if ( is_wp_error( $result ) ) {
-			$this->logger->log( $result, 'backchannel-logout' );
+			$this->logger->log( $result, 'backchannel-logout-failed' );
 			return array(
 				400,
 				array(
@@ -1179,7 +1176,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		if ( $user_query->get_total() > 0 ) {
-			$this->logger->log( 'No user has exactly this subject identity; users with a similar one were ignored.', __METHOD__ );
+			$this->logger->log( 'No user has exactly this subject identity; users with a similar one were ignored.', 'user-identity-near-match' );
 		}
 
 		return false;
@@ -1565,7 +1562,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			if ( ! empty( $uid ) ) {
 				// The matched user must have this same value, ignoring ASCII letter case.
 				if ( $this->lowercase_ascii( $claimed_value ) !== $this->lowercase_ascii( $stored_value ) ) {
-					$this->logger->log( "Existing user ($uid) not linked: its stored value differs from the claim.", __METHOD__ );
+					$this->logger->log( "Existing user ($uid) not linked: its stored value differs from the claim.", 'user-link-mismatch' );
 					return new WP_Error( 'link-user-mismatch', __( 'Your login could not be linked to an existing account. Contact the site administrator.', 'daggerhart-openid-connect-generic' ), $user_claim );
 				}
 
@@ -1577,7 +1574,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 				$user = $this->update_existing_user( $uid, $subject_identity );
 				do_action( 'openid-connect-generic-update-user-using-current-claim', $user, $user_claim );
 				$end_time = microtime( true );
-				$this->logger->log( "Existing user updated: {$user->user_login} ($uid)", __METHOD__, $end_time - $start_time );
+				$this->logger->log( "Existing user updated: {$user->user_login} ($uid)", 'user-updated', $end_time - $start_time );
 				return $user;
 			}
 		}
@@ -1629,7 +1626,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 
 		// Log the results.
 		$end_time = microtime( true );
-		$this->logger->log( "New user created: {$user->user_login} ($uid)", __METHOD__, $end_time - $start_time );
+		$this->logger->log( "New user created: {$user->user_login} ($uid)", 'user-created', $end_time - $start_time );
 
 		// Allow plugins / themes to take action on new user creation.
 		do_action( 'openid-connect-generic-user-create', $user, $user_claim );

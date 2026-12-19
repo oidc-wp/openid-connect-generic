@@ -23,6 +23,22 @@ final class LegacyLogMigration {
 	public const LEGACY_OPTION = 'openid-connect-generic-logs';
 
 	/**
+	 * Types the plugin logged under before 3.13.0, and their names since, so moved entries match new ones.
+	 *
+	 * @var array<string, string>
+	 */
+	public const RENAMED_TYPES = [
+		'make_authentication_url'                                   => 'authentication-url-built',
+		'request_authentication_token'                              => 'token-request',
+		'request_new_tokens'                                        => 'token-refresh',
+		'request_userinfo'                                          => 'userinfo-request',
+		'retry'                                                     => 'authentication-retry',
+		'backchannel-logout'                                        => 'backchannel-logout-failed',
+		'OpenID_Connect_Generic_Client_Wrapper::create_new_user'    => 'user-created',
+		'OpenID_Connect_Generic_Client_Wrapper::get_user_by_identity' => 'user-identity-near-match',
+	];
+
+	/**
 	 * Move the logs kept in the legacy option into the table, oldest first, then delete the option.
 	 *
 	 * Entries that aren't arrays are skipped, and an option that isn't a list is dropped. Entries the table refuses are left in the option rather than deleted; they are tried again only when a later schema version runs the migration again.
@@ -44,10 +60,15 @@ final class LegacyLogMigration {
 				continue;
 			}
 
+			$type = $this->migratedType( is_scalar( $entry['type'] ?? null ) ? (string) $entry['type'] : '', $entry['data'] ?? '' );
+			if ( $type === null ) {
+				continue;
+			}
+
 			$processingTime = $entry['processing_time'] ?? null;
 			$stored = $repository->insert(
 				new LogEntry(
-					is_scalar( $entry['type'] ?? null ) ? (string) $entry['type'] : '',
+					$type,
 					is_numeric( $entry['time'] ?? null ) ? (int) $entry['time'] : 0,
 					is_numeric( $entry['user_ID'] ?? null ) ? (int) $entry['user_ID'] : 0,
 					is_scalar( $entry['uri'] ?? null ) ? (string) $entry['uri'] : '',
@@ -69,5 +90,25 @@ final class LegacyLogMigration {
 		}
 
 		return $moved;
+	}
+
+	/**
+	 * An entry's type under the names used since 3.13.0, or null for entries that recorded nothing useful.
+	 *
+	 * @param string $type The type it was logged with.
+	 * @param mixed  $data What was logged.
+	 */
+	private function migratedType( string $type, mixed $data ): ?string {
+		// Only recorded that the logged-in action fired, right after the login-success entry.
+		if ( $type === 'do_action' ) {
+			return null;
+		}
+
+		// One type was used for two events; its message tells them apart.
+		if ( $type === 'OpenID_Connect_Generic_Client_Wrapper::update_existing_user' ) {
+			return is_string( $data ) && str_starts_with( $data, 'Existing user updated' ) ? 'user-updated' : 'user-link-mismatch';
+		}
+
+		return self::RENAMED_TYPES[ $type ] ?? $type;
 	}
 }
