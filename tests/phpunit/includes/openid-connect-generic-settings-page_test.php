@@ -686,6 +686,35 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The fields filter receives the logging settings in their section, and its changes to them show on the Logs tab.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_fields_filter_receives_logging_settings() {
+		$received = array();
+		$callback = function ( $fields ) use ( &$received ) {
+			$received = $fields;
+			$fields['log_limit']['title'] = 'Filtered Log Limit';
+			return $fields;
+		};
+		add_filter( 'openid-connect-generic-settings-fields', $callback );
+
+		try {
+			$output = $this->render_settings_page( $this->create_settings_page() );
+		} finally {
+			remove_filter( 'openid-connect-generic-settings-fields', $callback );
+		}
+
+		$this->assertSame( 'log_settings', $received['enable_logging']['section'] );
+		$this->assertSame( 'checkbox', $received['enable_logging']['type'] );
+		$this->assertSame( 'log_settings', $received['log_limit']['section'] );
+		$this->assertSame( 'number', $received['log_limit']['type'] );
+		$keys = array_keys( $received );
+		$this->assertSame( array( 'enable_logging', 'log_limit' ), array_slice( $keys, array_search( 'enable_logging', $keys, true ), 2 ), 'Logging settings stay together, in order.' );
+		$this->assertStringContainsString( 'Filtered Log Limit', $this->get_tab_panel( $output, 'logs' ) );
+	}
+
+	/**
 	 * Every address to copy has a copy button for it, hidden until the script shows it.
 	 *
 	 * @group SettingsPageTests
