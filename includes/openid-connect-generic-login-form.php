@@ -572,8 +572,8 @@ class OpenID_Connect_Generic_Login_Form {
 			return;
 		}
 
-		$handle = 'daggerhart-openid-connect-generic-woocommerce-login';
-		wp_register_style( $handle, plugin_dir_url( __DIR__ ) . 'assets/css/woocommerce-login.css', array(), OpenID_Connect_Generic::VERSION );
+		$handle = 'daggerhart-openid-connect-generic-login-woocommerce';
+		wp_register_style( $handle, plugin_dir_url( __DIR__ ) . 'assets/css/login-woocommerce.css', array(), OpenID_Connect_Generic::VERSION );
 		wp_print_styles( $handle );
 	}
 

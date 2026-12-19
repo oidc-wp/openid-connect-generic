@@ -225,7 +225,7 @@ class OpenID_Connect_Generic_Login_Preview {
 	 * @return void
 	 */
 	public function print_preview_styles() {
-		$handle = 'daggerhart-openid-connect-generic-preview';
+		$handle = 'daggerhart-openid-connect-generic-login-preview';
 		wp_register_style( $handle, plugin_dir_url( __DIR__ ) . 'assets/css/login-preview.css', array(), OpenID_Connect_Generic::VERSION );
 		wp_print_styles( $handle );
 	}

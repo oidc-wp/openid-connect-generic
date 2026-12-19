@@ -945,8 +945,8 @@ class OpenID_Connect_Generic_Settings_Page {
 		// Handle discovery form submission before any output.
 		$discovery_submitted = $show_discovery_import && $this->handle_discovery_import();
 
-		wp_enqueue_style( 'daggerhart-openid-connect-generic-admin', plugin_dir_url( __DIR__ ) . 'assets/css/admin-settings.css', array(), OpenID_Connect_Generic::VERSION, 'all' );
-		wp_enqueue_script( 'daggerhart-openid-connect-generic-admin', plugin_dir_url( __DIR__ ) . 'assets/js/admin-settings.js', array(), OpenID_Connect_Generic::VERSION, true );
+		wp_enqueue_style( 'daggerhart-openid-connect-generic-admin-settings', plugin_dir_url( __DIR__ ) . 'assets/css/admin-settings.css', array(), OpenID_Connect_Generic::VERSION, 'all' );
+		wp_enqueue_script( 'daggerhart-openid-connect-generic-admin-settings', plugin_dir_url( __DIR__ ) . 'assets/js/admin-settings.js', array(), OpenID_Connect_Generic::VERSION, true );
 
 		$tabs = $this->get_tabs();
 

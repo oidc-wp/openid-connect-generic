@@ -941,11 +941,11 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		ob_start();
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
-		$css = $this->read_asset( 'css/woocommerce-login.css' );
+		$css = $this->read_asset( 'css/login-woocommerce.css' );
 		$this->assertStringContainsString( '.openid-connect-generic--login-divider', $css );
 		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $css, 'Default button styles' );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-css[\'"][^>]+assets\/css\/woocommerce-login\.css/', $styles, 'Printed through the styles API' );
+		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-login-woocommerce-css[\'"][^>]+assets\/css\/login-woocommerce\.css/', $styles, 'Printed through the styles API' );
 		$this->assertFalse( has_action( 'woocommerce_login_form_start' ) );
 	}
 
@@ -1294,10 +1294,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		ob_start();
 		do_action( 'wp_footer' );
 		$styles = ob_get_clean();
-		$css = $this->read_asset( 'css/woocommerce-login.css' );
+		$css = $this->read_asset( 'css/login-woocommerce.css' );
 		$this->assertStringContainsString( ':where(.openid-connect-generic--woocommerce-login) :where(.button)', $css, 'Default button styles' );
 		// WordPress versions differ in how they quote the attribute.
-		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-woocommerce-login-css[\'"][^>]+assets\/css\/woocommerce-login\.css/', $styles, 'Printed through the styles API' );
+		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-login-woocommerce-css[\'"][^>]+assets\/css\/login-woocommerce\.css/', $styles, 'Printed through the styles API' );
 		$this->assertMatchesRegularExpression( '/\.openid-connect-generic--checkout-login \.openid-connect-generic--login-button \{\s*text-align: left !important;/', $css, 'Checkout button left aligned' );
 
 		// Without WooCommerce's checkout login reminder, the block is unchanged.
