@@ -373,16 +373,27 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A truthy value from the filter counts as public.
+	 * Only true from the filter makes a request public; any other value, truthy or not, keeps it private.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_rest_filter_truthy_value_keeps_request_public(): void {
+	public function test_rest_filter_only_true_keeps_request_public(): void {
 		$this->setRunningPrivacy( true );
 		wp_set_current_user( 0 );
-		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn () => 1 );
+		$value = null;
+		add_filter(
+			'openid-connect-generic-private-site-rest-is-public',
+			function () use ( &$value ) {
+				return $value;
+			}
+		);
 
+		foreach ( [ 1, '1', 'true', 'false', [ 'yes' ], new \WP_Error( 'denied' ), null ] as $value ) {
+			$this->assertSame( 401, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status(), var_export( $value, true ) );
+		}
+
+		$value = true;
 		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
 	}
 

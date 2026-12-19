@@ -67,10 +67,12 @@ final class PrivacyEnforcer {
 		/**
 		 * Keep a REST API request public while privacy mode is on.
 		 *
+		 * Only true makes the request public, so a callback that returns anything else keeps the site private.
+		 *
 		 * @param bool             $public  Whether logged out visitors may make the request. Default false.
 		 * @param \WP_REST_Request $request The request, with its route, method and parameters.
 		 */
-		if ( (bool) apply_filters( 'openid-connect-generic-private-site-rest-is-public', false, $request ) ) {
+		if ( apply_filters( 'openid-connect-generic-private-site-rest-is-public', false, $request ) === true ) {
 			return $result;
 		}
 
