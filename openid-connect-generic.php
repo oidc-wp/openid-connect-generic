@@ -109,6 +109,13 @@ class OpenID_Connect_Generic {
 	protected static $_instance = null;
 
 	/**
+	 * The src/ plugin, which holds the container.
+	 *
+	 * @var \OpenIdConnectGeneric\Plugin|null
+	 */
+	private static $plugin = null;
+
+	/**
 	 * Plugin version.
 	 *
 	 * @var string
@@ -786,6 +793,35 @@ class OpenID_Connect_Generic {
 		add_filter( 'the_content_feed', array( $plugin, 'enforce_privacy_feeds' ), 999 );
 		add_filter( 'the_excerpt_rss', array( $plugin, 'enforce_privacy_feeds' ), 999 );
 		add_filter( 'comment_text_rss', array( $plugin, 'enforce_privacy_feeds' ), 999 );
+
+		self::start_plugin();
+	}
+
+	/**
+	 * Build the src/ plugin from its service providers and boot it.
+	 *
+	 * @return void
+	 */
+	private static function start_plugin() {
+		$plugin = new \OpenIdConnectGeneric\Plugin( array() );
+		$plugin->boot();
+		self::$plugin = $plugin;
+	}
+
+	/**
+	 * Give includes/ shims the services of src/ classes.
+	 *
+	 * @internal For includes/ shims only; src/ classes get their dependencies through their constructors.
+	 *
+	 * @return \OpenIdConnectGeneric\Container\Container
+	 *
+	 * @throws \LogicException When the plugin has not started, because its dependencies are missing.
+	 */
+	public static function container() {
+		if ( null === self::$plugin ) {
+			throw new \LogicException( 'The plugin has not started.' );
+		}
+		return self::$plugin->container();
 	}
 
 	/**
