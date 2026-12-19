@@ -51,7 +51,11 @@ class LoggerTest extends WP_UnitTestCase {
 	 * Put back the request URI, which later tests read.
 	 */
 	public function tear_down(): void {
-		$_SERVER['REQUEST_URI'] = $this->requestUri;
+		if ( $this->requestUri === null ) {
+			unset( $_SERVER['REQUEST_URI'] );
+		} else {
+			$_SERVER['REQUEST_URI'] = $this->requestUri;
+		}
 		parent::tear_down();
 	}
 

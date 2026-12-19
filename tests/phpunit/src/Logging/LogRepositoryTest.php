@@ -109,6 +109,39 @@ class LogRepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * URLs and accented text in the data can be searched as they were logged.
+	 */
+	public function test_search_matches_urls_and_accents(): void {
+		$this->store( 'test', [ 'issuer' => 'https://idp.example.com/realms/a' ] );
+		$this->store( 'test', 'café' );
+
+		$this->assertCount( 1, $this->data( new LogQuery( search: 'https://idp.example.com/realms' ) ) );
+		$this->assertSame( [ 'café' ], $this->data( new LogQuery( search: 'café' ) ) );
+	}
+
+	/**
+	 * Processing times keep their precision, and values the database can't store are dropped.
+	 */
+	public function test_processing_time_precision(): void {
+		$this->repository->insert( new LogEntry( 'precise', 1700000000, 0, '/', 'x', 0.123456789 ) );
+		$this->repository->insert( new LogEntry( 'infinite', 1700000001, 0, '/', 'y', INF ) );
+
+		[ $infinite, $precise ] = $this->repository->find( new LogQuery() );
+
+		$this->assertSame( 0.123456789, $precise->processingTime );
+		$this->assertNull( $infinite->processingTime );
+	}
+
+	/**
+	 * Values longer than their column are shortened rather than refused.
+	 */
+	public function test_long_type_is_shortened(): void {
+		$this->assertTrue( $this->repository->insert( new LogEntry( str_repeat( 't', 300 ), 1700000000, 0, '/', 'x' ) ) );
+
+		$this->assertSame( 191, strlen( $this->repository->find( new LogQuery() )[0]->type ) );
+	}
+
+	/**
 	 * Entries come newest first by default, or oldest first, a page at a time.
 	 */
 	public function test_find_orders_and_pages(): void {
@@ -222,6 +255,32 @@ class LogRepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Entries the table refuses stay in the legacy option, so nothing is lost.
+	 */
+	public function test_refused_legacy_entries_stay_in_option(): void {
+		update_option(
+			LogRepository::LEGACY_OPTION,
+			[
+				[ 'data' => 'moves' ],
+				[ 'data' => 'refuse-me' ],
+			],
+			false
+		);
+		$table = $this->repository->tableName();
+		$refuse = fn ( $query ) => str_contains( (string) $query, "INSERT INTO `{$table}`" ) && str_contains( (string) $query, 'refuse-me' ) ? '' : $query;
+		add_filter( 'query', $refuse );
+
+		try {
+			$this->assertSame( 1, $this->repository->migrateLegacyOption() );
+		} finally {
+			remove_filter( 'query', $refuse );
+		}
+
+		$this->assertSame( [ [ 'data' => 'refuse-me' ] ], get_option( LogRepository::LEGACY_OPTION ) );
+		$this->assertSame( [ 'moves' ], $this->data( new LogQuery() ) );
+	}
+
+	/**
 	 * A legacy option that isn't a list is dropped, and no option means nothing to move.
 	 */
 	public function test_malformed_or_missing_legacy_option(): void {
@@ -249,5 +308,64 @@ class LogRepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ) );
 		$this->assertNull( get_option( LogRepository::LEGACY_OPTION, null ) );
 		$this->assertSame( [ 'legacy' ], $this->data( new LogQuery() ) );
+	}
+
+	/**
+	 * Hold the install lock as if another request had taken it at the given time.
+	 *
+	 * @param int $at When the lock was taken.
+	 */
+	private function holdLock( int $at ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", LogRepository::LOCK_OPTION, (string) $at ) );
+	}
+
+	/**
+	 * While another request installs the schema, this one leaves the legacy logs alone; a lock left too long is taken over.
+	 */
+	public function test_install_lock(): void {
+		delete_option( LogRepository::SCHEMA_OPTION );
+		update_option( LogRepository::LEGACY_OPTION, [ [ 'data' => 'legacy' ] ], false );
+
+		$this->holdLock( time() );
+		$this->repository->ensureSchema();
+		$this->assertFalse( get_option( LogRepository::SCHEMA_OPTION ) );
+		$this->assertNotNull( get_option( LogRepository::LEGACY_OPTION, null ), 'Another request holds the lock.' );
+
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", (string) ( time() - 3600 ), LogRepository::LOCK_OPTION ) );
+		$this->repository->ensureSchema();
+		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ), 'A stale lock is taken over.' );
+		$this->assertSame( [ 'legacy' ], $this->data( new LogQuery() ) );
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", LogRepository::LOCK_OPTION ) ), 'The lock is released.' );
+	}
+
+	/**
+	 * When the table can't be created, the legacy logs are kept and the install waits before trying again.
+	 */
+	public function test_missing_table_keeps_legacy_logs_and_backs_off(): void {
+		delete_option( LogRepository::SCHEMA_OPTION );
+		update_option( LogRepository::LEGACY_OPTION, [ [ 'data' => 'legacy' ] ], false );
+		// The test suite creates tables as temporary ones, which SHOW TABLES doesn't list, so this table never appears.
+		$database = clone $GLOBALS['wpdb'];
+		$database->prefix = 'wptests_nolog_';
+		$repository = new LogRepository( $database );
+
+		$repository->ensureSchema();
+
+		$this->assertFalse( get_option( LogRepository::SCHEMA_OPTION ) );
+		$this->assertNotNull( get_option( LogRepository::LEGACY_OPTION, null ) );
+		$this->assertNotFalse( get_transient( LogRepository::RETRY_TRANSIENT ) );
+	}
+
+	/**
+	 * The schema is checked the first time the table is used in a request, for logging before init or on another site.
+	 */
+	public function test_first_use_checks_schema(): void {
+		delete_option( LogRepository::SCHEMA_OPTION );
+
+		( new LogRepository( $GLOBALS['wpdb'] ) )->insert( new LogEntry( 'early', 1700000000, 0, '/', 'x' ) );
+
+		$this->assertSame( LogRepository::SCHEMA_VERSION, get_option( LogRepository::SCHEMA_OPTION ) );
 	}
 }

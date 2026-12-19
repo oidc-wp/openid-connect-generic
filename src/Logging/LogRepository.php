@@ -21,7 +21,7 @@ final class LogRepository {
 	/**
 	 * The table's schema version; raise it whenever the CREATE TABLE statement changes.
 	 */
-	public const SCHEMA_VERSION = '1';
+	public const SCHEMA_VERSION = '2';
 
 	/**
 	 * The option holding the schema version installed on this site.
@@ -32,6 +32,28 @@ final class LogRepository {
 	 * The option the logs were kept in before the table, moved into it once.
 	 */
 	public const LEGACY_OPTION = 'openid-connect-generic-logs';
+
+	/**
+	 * The option that marks a schema install in progress, so only one request migrates the legacy logs.
+	 */
+	public const LOCK_OPTION = 'openid-connect-generic-log-schema-lock';
+
+	/**
+	 * The transient that holds off another install after one failed to create the table.
+	 */
+	public const RETRY_TRANSIENT = 'openid-connect-generic-log-schema-retry';
+
+	/**
+	 * Seconds after which a lock left by a request that never finished is taken over.
+	 */
+	private const LOCK_TIMEOUT = 600;
+
+	/**
+	 * The table prefixes whose schema this request has already checked, so sites switched to with switch_to_blog() get theirs too.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $checked = [];
 
 	/**
 	 * Set up the repository.
@@ -54,19 +76,71 @@ final class LogRepository {
 	 * Cheap when the schema is current: one autoloaded option read.
 	 */
 	public function ensureSchema(): void {
-		if ( get_option( self::SCHEMA_OPTION ) === self::SCHEMA_VERSION ) {
+		$this->checked[ $this->wpdb->prefix ] = true;
+
+		if ( get_option( self::SCHEMA_OPTION ) === self::SCHEMA_VERSION || get_transient( self::RETRY_TRANSIENT ) ) {
 			return;
 		}
 
-		$this->installSchema();
-
-		// Without the table, try again on a later request rather than lose the legacy logs.
-		if ( ! $this->tableExists() ) {
+		if ( ! $this->lock() ) {
 			return;
 		}
 
-		$this->migrateLegacyOption();
-		update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, true );
+		try {
+			$this->installSchema();
+
+			// Without the table, keep the legacy logs and try again later, not on every request.
+			if ( ! $this->tableExists() ) {
+				set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+				return;
+			}
+
+			$this->migrateLegacyOption();
+			update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, true );
+		} finally {
+			$this->unlock();
+		}
+	}
+
+	/**
+	 * Claim the schema install for this request, or take over a lock left by one that never finished.
+	 *
+	 * Written straight to the options table: add_option() reports success to concurrent requests.
+	 *
+	 * @return bool Whether this request holds the lock.
+	 */
+	private function lock(): bool {
+		$wpdb = $this->wpdb;
+		$now = time();
+
+		if ( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::LOCK_OPTION, (string) $now ) ) === 1 ) {
+			return true;
+		}
+
+		$lockedAt = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+		if ( $lockedAt === null || $now - (int) $lockedAt < self::LOCK_TIMEOUT ) {
+			return false;
+		}
+
+		// Only one request can replace the stale value it read.
+		return $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, self::LOCK_OPTION, $lockedAt ) ) === 1;
+	}
+
+	/**
+	 * Release the schema install lock.
+	 */
+	private function unlock(): void {
+		$wpdb = $this->wpdb;
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+	}
+
+	/**
+	 * Check the schema the first time the current site's table is used in a request, for sites that log before init or through switch_to_blog().
+	 */
+	private function ensureSchemaOnce(): void {
+		if ( ! isset( $this->checked[ $this->wpdb->prefix ] ) ) {
+			$this->ensureSchema();
+		}
 	}
 
 	/**
@@ -87,7 +161,7 @@ final class LogRepository {
   user_id bigint(20) unsigned NOT NULL DEFAULT 0,
   uri text NOT NULL,
   data longtext NOT NULL,
-  processing_time float DEFAULT NULL,
+  processing_time double DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY created (created),
   KEY type (type),
@@ -103,13 +177,16 @@ final class LogRepository {
 		$wpdb = $this->wpdb;
 		$table = $this->tableName();
 
-		return $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table;
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+
+		// Table names may come back in another case on servers that store them in lowercase.
+		return is_string( $found ) && strcasecmp( $found, $table ) === 0;
 	}
 
 	/**
 	 * Move the logs kept in the legacy option into the table, oldest first, then delete the option.
 	 *
-	 * Entries that aren't arrays are skipped, and an option that isn't a list is dropped.
+	 * Entries that aren't arrays are skipped, and an option that isn't a list is dropped. Entries the table refuses stay in the option, so nothing is lost.
 	 *
 	 * @return int How many entries were moved.
 	 */
@@ -120,6 +197,7 @@ final class LogRepository {
 		}
 
 		$moved = 0;
+		$refused = [];
 		foreach ( is_array( $legacy ) ? $legacy : [] as $entry ) {
 			if ( ! is_array( $entry ) ) {
 				continue;
@@ -138,10 +216,16 @@ final class LogRepository {
 			);
 			if ( $stored ) {
 				++$moved;
+			} else {
+				$refused[] = $entry;
 			}
 		}
 
-		delete_option( self::LEGACY_OPTION );
+		if ( $refused === [] ) {
+			delete_option( self::LEGACY_OPTION );
+		} else {
+			update_option( self::LEGACY_OPTION, $refused, false );
+		}
 
 		return $moved;
 	}
@@ -154,20 +238,35 @@ final class LogRepository {
 	 * @return bool Whether it was stored.
 	 */
 	public function insert( LogEntry $entry ): bool {
+		$this->ensureSchemaOnce();
+
 		$values = [
 			'created' => gmdate( 'Y-m-d H:i:s', $entry->time ),
-			'type'    => $entry->type,
+			'type'    => $this->fit( 'type', $entry->type ),
 			'user_id' => max( 0, $entry->userId ),
-			'uri'     => $entry->uri,
+			'uri'     => $this->fit( 'uri', $entry->uri ),
 			'data'    => $this->encode( $entry->data ),
 		];
 		$formats = [ '%s', '%s', '%d', '%s', '%s' ];
-		if ( $entry->processingTime !== null ) {
-			$values['processing_time'] = $entry->processingTime;
-			$formats[] = '%f';
+		if ( $entry->processingTime !== null && is_finite( $entry->processingTime ) ) {
+			// As a string, so the database keeps every digit instead of %f's six decimals.
+			$values['processing_time'] = (string) $entry->processingTime;
+			$formats[] = '%s';
 		}
 
 		return (bool) $this->wpdb->insert( $this->tableName(), $values, $formats );
+	}
+
+	/**
+	 * Shorten a value to its column and drop characters the column's charset can't hold, which would make the database refuse the whole entry.
+	 *
+	 * @param string $column The column.
+	 * @param string $value  The value.
+	 */
+	private function fit( string $column, string $value ): string {
+		$fitted = $this->wpdb->strip_invalid_text_for_column( $this->tableName(), $column, $value );
+
+		return is_string( $fitted ) ? $fitted : $value;
 	}
 
 	/**
@@ -176,6 +275,8 @@ final class LogRepository {
 	 * @param int $keep How many to keep; zero or less removes every entry.
 	 */
 	public function prune( int $keep ): void {
+		$this->ensureSchemaOnce();
+
 		if ( $keep <= 0 ) {
 			$this->clear();
 			return;
@@ -199,6 +300,8 @@ final class LogRepository {
 	 * @return LogEntry[]
 	 */
 	public function find( LogQuery $query ): array {
+		$this->ensureSchemaOnce();
+
 		if ( $query->perPage <= 0 ) {
 			return [];
 		}
@@ -223,6 +326,8 @@ final class LogRepository {
 	 * @param LogQuery $query Which entries.
 	 */
 	public function count( LogQuery $query ): int {
+		$this->ensureSchemaOnce();
+
 		[ $where, $args ] = $this->where( $query );
 
 		$wpdb = $this->wpdb;
@@ -238,6 +343,8 @@ final class LogRepository {
 	 * @return string[]
 	 */
 	public function types(): array {
+		$this->ensureSchemaOnce();
+
 		$wpdb = $this->wpdb;
 
 		return array_map( 'strval', $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT type FROM %i ORDER BY type', $this->tableName() ) ) );
@@ -247,6 +354,8 @@ final class LogRepository {
 	 * Remove every entry.
 	 */
 	public function clear(): void {
+		$this->ensureSchemaOnce();
+
 		$wpdb = $this->wpdb;
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', $this->tableName() ) );
 	}
@@ -286,13 +395,19 @@ final class LogRepository {
 	 * @param mixed $data The logged data.
 	 */
 	private function encode( mixed $data ): string {
-		$json = wp_json_encode( $data );
-		if ( is_string( $json ) ) {
-			return $json;
+		// Unescaped, so a search for a URL or accented text matches the stored data.
+		$json = wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		if ( ! is_string( $json ) ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_print_r -- The printed form is what the logs page shows.
+			$json = (string) wp_json_encode( print_r( $data, true ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 		}
 
-		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_print_r -- The printed form is what the logs page shows.
-		return (string) wp_json_encode( print_r( $data, true ) );
+		// A table whose charset can't hold some characters gets them escaped instead, rather than refusing the entry.
+		if ( $this->fit( 'data', $json ) !== $json ) {
+			$json = (string) wp_json_encode( json_decode( $json, true ), JSON_UNESCAPED_SLASHES );
+		}
+
+		return $json;
 	}
 
 	/**

@@ -248,7 +248,11 @@ class OpenID_Connect_Generic_Option_Logger_Test extends WP_UnitTestCase {
 			$this->logger->log( 'no request' );
 		} finally {
 			// Later tests read the request URI.
-			$_SERVER['REQUEST_URI'] = $request_uri;
+			if ( is_null( $request_uri ) ) {
+				unset( $_SERVER['REQUEST_URI'] );
+			} else {
+				$_SERVER['REQUEST_URI'] = $request_uri;
+			}
 		}
 
 		$logs = $this->logger->get_logs();

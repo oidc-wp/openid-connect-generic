@@ -541,6 +541,22 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the plugin's bootstrap builds its logger without the deprecation notice outside code gets.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_bootstrap_logger_raises_no_deprecation() {
+
+		OpenID_Connect_Generic::bootstrap();
+
+		$this->assertNotContains( 'OpenID_Connect_Generic_Option_Logger', $this->caught_deprecated );
+
+	}
+
+	/**
 	 * Build a plugin instance with its own privacy setting, keeping the running instance.
 	 *
 	 * @param int $enforce_privacy The enforce_privacy setting.
