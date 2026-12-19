@@ -154,12 +154,12 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A front-end request is redirected whatever its action, even when DOING_AJAX is defined; the login callback's ajax requests never reach the redirect.
+	 * A front-end request is redirected whatever its action; the login callback's ajax requests never reach the redirect.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_redirects_authorize_action_when_doing_ajax(): void {
+	public function test_redirects_front_end_request_with_authorize_action(): void {
 		define( 'DOING_AJAX', true );
 		wp_set_current_user( 0 );
 		$_GET['action'] = 'openid-connect-authorize';
@@ -568,15 +568,25 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->assertSame( 'comment_closed', $result->get_error_code() );
 		$this->assertSame( 0, (int) get_comments_number( $post ) );
 
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertTrue( comments_open( $post ), 'Logged in users can still comment.' );
+
 		$this->setRunningPrivacy( false );
+		wp_set_current_user( 0 );
 		$this->assertTrue( comments_open( $post ) );
 	}
 
 	/**
-	 * Pings stay closed on a private site even when a later callback reopens them.
+	 * Comments and pings stay closed on a private site even when other callbacks, at the usual priorities, opened them.
 	 */
-	public function test_pings_closed_after_other_callbacks(): void {
-		$post = self::factory()->post->create( [ 'ping_status' => 'open' ] );
+	public function test_comments_and_pings_closed_over_other_callbacks(): void {
+		$post = self::factory()->post->create(
+			[
+				'comment_status' => 'closed',
+				'ping_status'    => 'closed',
+			]
+		);
 		wp_set_current_user( 0 );
 		add_filter( 'pings_open', '__return_true', 999 );
 		add_filter( 'comments_open', '__return_true', 999 );
@@ -585,8 +595,10 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->assertFalse( pings_open( $post ) );
 		$this->assertFalse( comments_open( $post ) );
 
+		// With privacy mode off, the other callbacks' answer stands.
 		$this->setRunningPrivacy( false );
 		$this->assertTrue( pings_open( $post ) );
+		$this->assertTrue( comments_open( $post ) );
 	}
 
 	/**
@@ -612,6 +624,8 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		} finally {
 			remove_filter( 'wp_redirect', $stop );
 			$GLOBALS['pagenow'] = $pagenow;
+			// The redirect is stopped inside the wp action, which leaves it marked as running.
+			$GLOBALS['wp_current_filter'] = [];
 		}
 	}
 

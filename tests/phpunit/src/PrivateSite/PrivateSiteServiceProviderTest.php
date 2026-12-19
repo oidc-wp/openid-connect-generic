@@ -59,7 +59,7 @@ class PrivateSiteServiceProviderTest extends WP_UnitTestCase {
 	/**
 	 * The provider hooks the REST, XML-RPC, comment, ping and trackback checks on its enforcer.
 	 */
-	public function test_boot_hooks_rest_and_xmlrpc(): void {
+	public function test_boot_hooks_privacy_checks(): void {
 		$container = new Container();
 		$container->set( SettingsReaderInterface::class, fn () => new LegacySettingsReader( fn () => new OpenID_Connect_Generic_Option_Settings( [] ) ) );
 		$provider = new PrivateSiteServiceProvider();

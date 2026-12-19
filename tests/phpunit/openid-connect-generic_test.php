@@ -632,14 +632,14 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test a front-end request is redirected whatever its action, even when DOING_AJAX is defined; the login callback's ajax requests never reach the redirect.
+	 * Test a front-end request is redirected whatever its action; the login callback's ajax requests never reach the redirect.
 	 *
 	 * @group PluginTests
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_privacy_redirects_authorize_action_when_doing_ajax() {
+	public function test_privacy_redirects_front_end_request_with_authorize_action() {
 
 		define( 'DOING_AJAX', true );
 		wp_set_current_user( 0 );

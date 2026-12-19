@@ -10,7 +10,7 @@ declare( strict_types=1 );
 namespace OpenIdConnectGeneric\PrivateSite;
 
 /**
- * Keeps a private site's pages and feeds from logged out visitors.
+ * Keeps a private site's pages, feeds, REST API, comments, pingbacks and trackbacks from logged out visitors.
  *
  * @internal
  */
