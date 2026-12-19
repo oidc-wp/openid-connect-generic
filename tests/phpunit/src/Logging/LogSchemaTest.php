@@ -131,4 +131,116 @@ class LogSchemaTest extends WP_UnitTestCase {
 
 		$this->assertSame( LogSchema::SCHEMA_VERSION, get_option( LogSchema::SCHEMA_OPTION ) );
 	}
+
+	/**
+	 * A database whose table is under a prefix of its own, with errors kept out of the test output.
+	 *
+	 * @param string $prefix The table prefix.
+	 */
+	private function database( string $prefix ): \wpdb {
+		$database = clone $GLOBALS['wpdb'];
+		$database->prefix = $prefix;
+		$database->suppress_errors( true );
+		return $database;
+	}
+
+	/**
+	 * Count the queries run while a callback runs that mention the given text.
+	 *
+	 * @param string   $text     The text.
+	 * @param callable $callback The callback.
+	 */
+	private function countQueries( string $text, callable $callback ): int {
+		$count = 0;
+		$spy = function ( $query ) use ( $text, &$count ) {
+			if ( str_contains( (string) $query, $text ) ) {
+				++$count;
+			}
+			return $query;
+		};
+		add_filter( 'query', $spy );
+
+		try {
+			$callback();
+		} finally {
+			remove_filter( 'query', $spy );
+		}
+
+		return $count;
+	}
+
+	/**
+	 * While the back-off holds after a failed install, nothing tries to install again or touch the missing table.
+	 */
+	public function test_back_off_is_honoured(): void {
+		delete_option( LogSchema::SCHEMA_OPTION );
+		set_transient( LogSchema::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+		$database = $this->database( 'wptests_backoff_' );
+		$repository = new LogRepository( $database, new LogSchema( $database, new LegacyLogMigration() ) );
+
+		$queries = $this->countQueries(
+			'wptests_backoff_',
+			function () use ( $repository ) {
+				$repository->ensureSchema();
+				$this->assertFalse( $repository->insert( new LogEntry( 'skipped', 1700000000, 0, '/', 'x' ) ) );
+				$this->assertSame( [], $repository->find( new LogQuery() ) );
+				$this->assertSame( 0, $repository->count( new LogQuery() ) );
+			}
+		);
+
+		$this->assertSame( 0, $queries );
+	}
+
+	/**
+	 * The schema is checked once per site in a request, and again for another site.
+	 */
+	public function test_checked_once_per_site(): void {
+		$reads = 0;
+		$count = function ( $value ) use ( &$reads ) {
+			++$reads;
+			return $value;
+		};
+		add_filter( 'pre_option_' . LogSchema::SCHEMA_OPTION, $count );
+		$database = $this->database( $GLOBALS['wpdb']->prefix );
+		$repository = new LogRepository( $database, new LogSchema( $database, new LegacyLogMigration() ) );
+
+		$repository->find( new LogQuery() );
+		$repository->count( new LogQuery() );
+		$this->assertSame( 1, $reads );
+
+		$database->prefix = 'wptests_other_';
+		$repository->find( new LogQuery() );
+		$this->assertSame( 2, $reads, 'Another site, as after switch_to_blog(), is checked too.' );
+	}
+
+	/**
+	 * When the table has gone although the schema option says it's installed, a failed write has the next request install it again.
+	 */
+	public function test_missing_table_is_reinstalled_after_failed_write(): void {
+		$this->assertSame( LogSchema::SCHEMA_VERSION, get_option( LogSchema::SCHEMA_OPTION ) );
+		$database = $this->database( 'wptests_gone_' );
+		$repository = new LogRepository( $database, new LogSchema( $database, new LegacyLogMigration() ) );
+
+		$this->assertFalse( $repository->insert( new LogEntry( 'lost', 1700000000, 0, '/', 'x' ) ) );
+
+		$this->assertFalse( get_option( LogSchema::SCHEMA_OPTION ) );
+	}
+
+	/**
+	 * A request releases only its own lock, so a request that took over a stale lock keeps it.
+	 */
+	public function test_releases_only_its_own_lock(): void {
+		global $wpdb;
+		delete_option( LogSchema::SCHEMA_OPTION );
+		// Another request takes the lock over while this one is migrating.
+		$takeOver = function ( $value ) use ( $wpdb ) {
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", 'taken-over', LogSchema::LOCK_OPTION ) );
+			return $value;
+		};
+		add_filter( 'pre_option_' . LegacyLogMigration::LEGACY_OPTION, $takeOver );
+
+		$this->schema()->ensure( $this->repository );
+
+		$this->assertSame( 'taken-over', $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", LogSchema::LOCK_OPTION ) ) );
+	}
 }

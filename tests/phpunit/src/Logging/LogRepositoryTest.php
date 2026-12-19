@@ -220,4 +220,21 @@ class LogRepositoryTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $this->repository->count( new LogQuery() ) );
 	}
+
+	/**
+	 * On a table whose charset can't hold some characters, the data is stored escaped and still reads back as logged.
+	 */
+	public function test_data_escaped_for_narrow_charset(): void {
+		$database = clone $GLOBALS['wpdb'];
+		$database->prefix = 'wptests_utf8_';
+		$table = $database->prefix . 'openid_connect_generic_logs';
+		// The test suite makes this a temporary table.
+		$database->query( "CREATE TABLE {$table} ( id bigint(20) unsigned NOT NULL AUTO_INCREMENT, created datetime NOT NULL, type varchar(191) NOT NULL DEFAULT '', user_id bigint(20) unsigned NOT NULL DEFAULT 0, uri text NOT NULL, data longtext NOT NULL, processing_time double DEFAULT NULL, PRIMARY KEY  (id) ) DEFAULT CHARSET=utf8mb3" );
+		$repository = new LogRepository( $database, new LogSchema( $database, new LegacyLogMigration() ) );
+
+		$this->assertTrue( $repository->insert( new LogEntry( 'wide', 1700000000, 0, '/', [ 'text' => "smile \u{1F600} café" ] ) ) );
+
+		$this->assertSame( [ 'text' => "smile \u{1F600} café" ], $repository->find( new LogQuery() )[0]->data );
+		$this->assertStringContainsString( '\\ud83d', (string) $database->get_var( "SELECT data FROM {$table}" ) );
+	}
 }

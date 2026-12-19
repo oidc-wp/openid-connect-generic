@@ -25,7 +25,7 @@ final class LegacyLogMigration {
 	/**
 	 * Move the logs kept in the legacy option into the table, oldest first, then delete the option.
 	 *
-	 * Entries that aren't arrays are skipped, and an option that isn't a list is dropped. Entries the table refuses stay in the option, so nothing is lost.
+	 * Entries that aren't arrays are skipped, and an option that isn't a list is dropped. Entries the table refuses are left in the option rather than deleted; they are tried again only when a later schema version runs the migration again.
 	 *
 	 * @param LogRepository $repository Where the entries go.
 	 *

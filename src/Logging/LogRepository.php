@@ -49,7 +49,9 @@ final class LogRepository {
 	 * @return bool Whether it was stored.
 	 */
 	public function insert( LogEntry $entry ): bool {
-		$this->schema->ensureOnce( $this );
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return false;
+		}
 
 		$values = [
 			'created' => gmdate( 'Y-m-d H:i:s', $entry->time ),
@@ -65,7 +67,12 @@ final class LogRepository {
 			$formats[] = '%s';
 		}
 
-		return (bool) $this->wpdb->insert( $this->tableName(), $values, $formats );
+		$stored = (bool) $this->wpdb->insert( $this->tableName(), $values, $formats );
+		if ( ! $stored ) {
+			$this->schema->recheck();
+		}
+
+		return $stored;
 	}
 
 	/**
@@ -86,7 +93,9 @@ final class LogRepository {
 	 * @param int $keep How many to keep; zero or less removes every entry.
 	 */
 	public function prune( int $keep ): void {
-		$this->schema->ensureOnce( $this );
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return;
+		}
 
 		if ( $keep <= 0 ) {
 			$this->clear();
@@ -111,7 +120,9 @@ final class LogRepository {
 	 * @return LogEntry[]
 	 */
 	public function find( LogQuery $query ): array {
-		$this->schema->ensureOnce( $this );
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return [];
+		}
 
 		if ( $query->perPage <= 0 ) {
 			return [];
@@ -137,7 +148,9 @@ final class LogRepository {
 	 * @param LogQuery $query Which entries.
 	 */
 	public function count( LogQuery $query ): int {
-		$this->schema->ensureOnce( $this );
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return 0;
+		}
 
 		[ $where, $args ] = $this->where( $query );
 
@@ -154,7 +167,9 @@ final class LogRepository {
 	 * @return string[]
 	 */
 	public function types(): array {
-		$this->schema->ensureOnce( $this );
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return [];
+		}
 
 		$wpdb = $this->wpdb;
 
@@ -165,7 +180,9 @@ final class LogRepository {
 	 * Remove every entry.
 	 */
 	public function clear(): void {
-		$this->schema->ensureOnce( $this );
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return;
+		}
 
 		$wpdb = $this->wpdb;
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', $this->tableName() ) );

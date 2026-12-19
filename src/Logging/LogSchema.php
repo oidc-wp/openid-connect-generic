@@ -44,11 +44,18 @@ final class LogSchema {
 	private const LOCK_TIMEOUT = 600;
 
 	/**
-	 * The table prefixes whose schema this request has already checked, so sites switched to with switch_to_blog() get theirs too.
+	 * Whether each site's table can be used, by table prefix, once this request has checked it, so sites switched to with switch_to_blog() get theirs too.
 	 *
-	 * @var array<string, true>
+	 * @var array<string, bool>
 	 */
-	private array $checked = [];
+	private array $available = [];
+
+	/**
+	 * The value this request wrote to the install lock, so it only ever releases its own lock.
+	 *
+	 * @var string|null
+	 */
+	private ?string $lockValue = null;
 
 	/**
 	 * Set up the schema.
@@ -72,16 +79,28 @@ final class LogSchema {
 	 * Cheap when the schema is current: one autoloaded option read.
 	 *
 	 * @param LogRepository $repository Where the legacy logs are moved.
+	 *
+	 * @return bool Whether the table can be used.
 	 */
-	public function ensure( LogRepository $repository ): void {
-		$this->checked[ $this->wpdb->prefix ] = true;
+	public function ensure( LogRepository $repository ): bool {
+		$prefix = $this->wpdb->prefix;
+		// Unusable until shown otherwise, which also stops the migration's inserts from checking again.
+		$this->available[ $prefix ] = false;
 
-		if ( get_option( self::SCHEMA_OPTION ) === self::SCHEMA_VERSION || get_transient( self::RETRY_TRANSIENT ) ) {
-			return;
+		if ( get_option( self::SCHEMA_OPTION ) === self::SCHEMA_VERSION ) {
+			$this->available[ $prefix ] = true;
+			return true;
 		}
 
+		// After a failed install, leave the table alone until the back-off ends.
+		if ( get_transient( self::RETRY_TRANSIENT ) ) {
+			return false;
+		}
+
+		// Another request is installing; use the table only if it is already there.
 		if ( ! $this->lock() ) {
-			return;
+			$this->available[ $prefix ] = $this->tableExists();
+			return $this->available[ $prefix ];
 		}
 
 		try {
@@ -90,25 +109,40 @@ final class LogSchema {
 			// Without the table, keep the legacy logs and try again later, not on every request.
 			if ( ! $this->tableExists() ) {
 				set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
-				return;
+				return false;
 			}
 
+			$this->available[ $prefix ] = true;
 			$this->migration->run( $repository );
 			update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, true );
 		} finally {
 			$this->unlock();
 		}
+
+		return true;
 	}
 
 	/**
 	 * Check the schema the first time the current site's table is used in a request, for code that logs before init or through switch_to_blog().
 	 *
 	 * @param LogRepository $repository Where the legacy logs are moved.
+	 *
+	 * @return bool Whether the table can be used.
 	 */
-	public function ensureOnce( LogRepository $repository ): void {
-		if ( ! isset( $this->checked[ $this->wpdb->prefix ] ) ) {
-			$this->ensure( $repository );
+	public function ensureOnce( LogRepository $repository ): bool {
+		return $this->available[ $this->wpdb->prefix ] ?? $this->ensure( $repository );
+	}
+
+	/**
+	 * After a write fails, find out whether the table has gone (a dropped table, a partial database copy), and if so have the next request install it again.
+	 */
+	public function recheck(): void {
+		if ( $this->tableExists() ) {
+			return;
 		}
+
+		$this->available[ $this->wpdb->prefix ] = false;
+		delete_option( self::SCHEMA_OPTION );
 	}
 
 	/**
@@ -161,8 +195,11 @@ final class LogSchema {
 	private function lock(): bool {
 		$wpdb = $this->wpdb;
 		$now = time();
+		// Unique to this request, so a request that took over a stale lock can't have it released by the original holder.
+		$value = $now . ':' . wp_generate_uuid4();
 
-		if ( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::LOCK_OPTION, (string) $now ) ) === 1 ) {
+		if ( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::LOCK_OPTION, $value ) ) === 1 ) {
+			$this->lockValue = $value;
 			return true;
 		}
 
@@ -172,14 +209,24 @@ final class LogSchema {
 		}
 
 		// Only one request can replace the stale value it read.
-		return $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $now, self::LOCK_OPTION, $lockedAt ) ) === 1;
+		if ( $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $value, self::LOCK_OPTION, $lockedAt ) ) !== 1 ) {
+			return false;
+		}
+
+		$this->lockValue = $value;
+		return true;
 	}
 
 	/**
 	 * Release the schema install lock.
 	 */
 	private function unlock(): void {
+		if ( $this->lockValue === null ) {
+			return;
+		}
+
 		$wpdb = $this->wpdb;
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::LOCK_OPTION ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK_OPTION, $this->lockValue ) );
+		$this->lockValue = null;
 	}
 }
