@@ -63,4 +63,31 @@ class OpenID_Connect_Generic_Autoload_Test extends WP_UnitTestCase {
 		$this->assertTrue( class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK::class ) );
 		$this->assertTrue( class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\Key::class ) );
 	}
+
+	/**
+	 * Every bundled class the plugin imports has an alias for Composer installs, or it would be missing there.
+	 *
+	 * @group AutoloadTests
+	 */
+	public function test_every_imported_vendor_class_has_an_alias() {
+		$root = dirname( __DIR__, 3 );
+		$files = array_merge( array( $root . '/openid-connect-generic.php' ), glob( $root . '/includes/*.php' ) );
+		$iterator = is_dir( $root . '/src' ) ? new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root . '/src', FilesystemIterator::SKIP_DOTS ) ) : array();
+		foreach ( $iterator as $file ) {
+			if ( 'php' === $file->getExtension() ) {
+				$files[] = $file->getPathname();
+			}
+		}
+
+		$imported = array();
+		foreach ( $files as $file ) {
+			preg_match_all( '/^use\s+(OpenIDConnectGeneric\\\\Vendor\\\\[A-Za-z0-9_\\\\]+);/m', file_get_contents( $file ), $matches );
+			$imported = array_merge( $imported, $matches[1] );
+		}
+
+		$this->assertNotEmpty( $imported, 'The plugin imports bundled classes.' );
+		foreach ( array_unique( $imported ) as $class ) {
+			$this->assertContains( $class, OpenID_Connect_Generic::VENDOR_CLASS_ALIASES, "{$class} has an alias." );
+		}
+	}
 }

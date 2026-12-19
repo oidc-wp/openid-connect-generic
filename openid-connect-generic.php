@@ -116,6 +116,19 @@ class OpenID_Connect_Generic {
 	const VERSION = '3.12.1';
 
 	/**
+	 * The bundled php-jwt classes the plugin uses, by their prefixed name, so Composer installs can stand in the project's copy.
+	 *
+	 * Every prefixed class the plugin imports must be listed here; a test checks this.
+	 *
+	 * @var array<string, string>
+	 */
+	const VENDOR_CLASS_ALIASES = array(
+		'Firebase\JWT\JWT' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT',
+		'Firebase\JWT\JWK' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK',
+		'Firebase\JWT\Key' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\Key',
+	);
+
+	/**
 	 * Option flagging the admin notice about linking users without a verified email.
 	 *
 	 * @var string
@@ -705,13 +718,7 @@ class OpenID_Connect_Generic {
 		}
 
 		// Composer installs have no prefixed copy, so the project's single php-jwt is used under the prefixed names.
-		self::alias_classes(
-			array(
-				'Firebase\JWT\JWT' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT',
-				'Firebase\JWT\JWK' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK',
-				'Firebase\JWT\Key' => 'OpenIDConnectGeneric\Vendor\Firebase\JWT\Key',
-			)
-		);
+		self::alias_classes( self::VENDOR_CLASS_ALIASES );
 
 		if ( ! class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT::class ) ) {
 			add_action( 'admin_notices', array( __CLASS__, 'admin_notice_missing_dependencies' ) );

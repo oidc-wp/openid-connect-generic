@@ -1714,4 +1714,25 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 		// The curve's own algorithm verifies.
 		$this->assertIsArray( $validator->validate_id_token( JWT::encode( $payload, $key, 'ES384', 'test-key-id' ) ) );
 	}
+
+	/**
+	 * Another plugin's php-jwt, loaded first, isn't used to verify tokens.
+	 *
+	 * @group JWTValidatorTests
+	 */
+	public function test_validation_ignores_a_foreign_php_jwt() {
+		$prefixed = new ReflectionClass( JWT::class );
+		if ( JWT::class !== $prefixed->getName() ) {
+			$this->markTestSkipped( 'The bundled php-jwt is an alias of the project\'s copy, as in a Composer install.' );
+		}
+		if ( ! class_exists( 'Firebase\\JWT\\JWT', false ) ) {
+			require_once dirname( __DIR__ ) . '/fixtures/foreign-php-jwt.php';
+		}
+
+		$validator = $this->create_validator_with_mocked_jwks( $this->create_jwks() );
+		$result = $validator->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
+
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'user123', $result['sub'] );
+	}
 }
