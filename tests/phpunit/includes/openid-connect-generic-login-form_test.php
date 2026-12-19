@@ -365,7 +365,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'mask:url("https://site.example.com/icon.svg") center/contain no-repeat', $styles );
 		$this->assertMatchesRegularExpression( '/<link[^>]+id=[\'"]daggerhart-openid-connect-generic-login-button-icon-css[\'"][^>]+assets\/css\/login-button-icon\.css/', $styles, 'Static icon styles load from the stylesheet' );
-		$this->assertStringContainsString( 'background-color: currentColor', $this->read_asset( 'css/login-button-icon.css' ) );
+		$css = $this->read_asset( 'css/login-button-icon.css' );
+		$this->assertStringContainsString( 'background-color: currentColor', $css );
+		$this->assertMatchesRegularExpression( '/\.openid-connect-login-button-icon,\s*(\/\*[^*]*\*\/\s*)?\.openid-connect-generic--login-button-icon \{/', $css, 'Deprecated class keeps the icon styles' );
+		$this->assertStringContainsString( '.openid-connect-login-button-icon,.openid-connect-generic--login-button-icon{-webkit-mask:', $styles, 'Deprecated class keeps the icon mask' );
 	}
 
 	/**
