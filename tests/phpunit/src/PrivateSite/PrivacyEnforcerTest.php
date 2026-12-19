@@ -269,6 +269,14 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_rest_allowed_for_logged_in_user_and_when_off(): void {
+		$filtered = 0;
+		add_filter(
+			'openid-connect-generic-private-site-rest-is-public',
+			function ( $public ) use ( &$filtered ) {
+				++$filtered;
+				return $public;
+			}
+		);
 		$this->setRunningPrivacy( true );
 		wp_set_current_user( self::factory()->user->create() );
 		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
@@ -276,6 +284,23 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->setRunningPrivacy( false );
 		wp_set_current_user( 0 );
 		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+
+		$this->assertSame( 0, $filtered, 'The filter only decides for requests that would be refused.' );
+	}
+
+	/**
+	 * Calls to the REST filter with arguments other than a REST request are passed over.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_passes_over_unexpected_arguments(): void {
+		define( 'REST_REQUEST', true );
+		wp_set_current_user( 0 );
+		$enforcer = $this->enforcer( true );
+
+		$this->assertNull( $enforcer->restPreDispatch( null ) );
+		$this->assertNull( $enforcer->restPreDispatch( null, 'server', 'request' ) );
 	}
 
 	/**
@@ -451,11 +476,15 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The plugin's own endpoints are not REST routes, so refusing the REST API can't block login or back-channel logout.
+	 * The plugin registers no REST routes: its login and back-channel logout endpoints are admin-ajax actions and a rewrite handled on parse_request, so refusing the REST API can't block them.
 	 */
 	public function test_plugin_has_no_rest_routes(): void {
-		foreach ( array_keys( rest_get_server()->get_routes() ) as $route ) {
+		$routes = array_keys( rest_get_server()->get_routes() );
+
+		$this->assertNotEmpty( $routes );
+		foreach ( $routes as $route ) {
 			$this->assertStringNotContainsString( 'openid-connect', $route );
+			$this->assertStringNotContainsString( 'oidc', $route );
 		}
 	}
 

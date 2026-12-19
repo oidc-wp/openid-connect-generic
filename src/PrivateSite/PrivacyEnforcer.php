@@ -53,14 +53,14 @@ final class PrivacyEnforcer {
 	/**
 	 * Refuse a private site's REST API to logged out visitors, unless a site has kept the request public.
 	 *
-	 * Only requests made while WordPress serves the REST API are checked, so PHP code that calls rest_do_request() at other times, such as a cron job, still works. Preflight OPTIONS requests describe routes, not content, and browsers send them without credentials, so they are answered as usual.
+	 * Every request dispatched while WordPress serves the REST API is checked, including embedded, batched and nested ones, so a request kept public doesn't open the routes it calls. PHP code that calls rest_do_request() outside the REST API, such as a cron job, isn't checked. Preflight OPTIONS requests describe routes, not content, and browsers send them without credentials, so they are answered as usual.
 	 *
-	 * @param mixed            $result  A response from an earlier callback, which is kept, or an empty value.
-	 * @param \WP_REST_Server  $server  The REST server.
-	 * @param \WP_REST_Request $request The request to dispatch.
+	 * @param mixed $result  A response from an earlier callback, which is kept, or an empty value.
+	 * @param mixed $server  The REST server.
+	 * @param mixed $request The request to dispatch; anything else is passed over.
 	 */
-	public function restPreDispatch( mixed $result, \WP_REST_Server $server, \WP_REST_Request $request ): mixed {
-		if ( ! empty( $result ) || ! wp_is_serving_rest_request() || $request->get_method() === 'OPTIONS' || ! $this->isPrivateForVisitor() ) {
+	public function restPreDispatch( mixed $result, mixed $server = null, mixed $request = null ): mixed {
+		if ( ! empty( $result ) || ! $request instanceof \WP_REST_Request || ! wp_is_serving_rest_request() || $request->get_method() === 'OPTIONS' || ! $this->isPrivateForVisitor() ) {
 			return $result;
 		}
 
