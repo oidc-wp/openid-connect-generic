@@ -44,7 +44,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	 *
 	 * @var int
 	 */
-	protected $log_limit = 1000;
+	protected $log_limit = 10000;
 
 	/**
 	 * Whether or not logging is enabled.

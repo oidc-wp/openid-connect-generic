@@ -790,7 +790,7 @@ class OpenID_Connect_Generic {
 				'redirect_on_logout'       => 1,
 				'backchannel_logout'       => 0,
 				'enable_logging'           => 0,
-				'log_limit'                => 1000,
+				'log_limit'                => 10000,
 			)
 		);
 
