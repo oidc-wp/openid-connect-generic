@@ -669,6 +669,9 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 		$_GET['action'] = 'heartbeat';
 		$this->assertNotNull( $this->get_privacy_redirect( $plugin ) );
 
+		$_GET['action'] = array( 'openid-connect-authorize' );
+		$this->assertNotNull( $this->get_privacy_redirect( $plugin ) );
+
 	}
 
 	/**
@@ -703,7 +706,7 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test feed content is replaced for logged out visitors when privacy is enforced.
+	 * Test feed content is replaced for logged out visitors when privacy is enforced, and kept otherwise, through each hooked feed filter.
 	 *
 	 * @group PluginTests
 	 *
@@ -718,6 +721,7 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 
 		// The hooked instance applies its own settings to the feed filter.
 		$plugin = $this->find_hooked_plugin( $hook, 'enforce_privacy_feeds', 999 );
+		$this->assertNotNull( $plugin, $hook );
 		$property = new ReflectionProperty( OpenID_Connect_Generic::class, 'settings' );
 		$property->setAccessible( true );
 		$settings = $property->getValue( $plugin );
@@ -726,6 +730,13 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 
 		try {
 			$this->assertSame( 'Private site', apply_filters( $hook, 'Secret' ) );
+
+			wp_set_current_user( self::factory()->user->create() );
+			$this->assertSame( 'Secret', apply_filters( $hook, 'Secret' ) );
+
+			wp_set_current_user( 0 );
+			$settings->enforce_privacy = 0;
+			$this->assertSame( 'Secret', apply_filters( $hook, 'Secret' ) );
 		} finally {
 			$settings->enforce_privacy = $enforce_privacy;
 		}
