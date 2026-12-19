@@ -318,6 +318,50 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An empty value from an earlier callback, which WordPress treats as no response, does not let the request through.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_refuses_after_empty_earlier_result(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		add_filter( 'rest_pre_dispatch', '__return_false', -1 );
+
+		$this->assertSame( 401, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
+	 * Preflight OPTIONS requests, which browsers send without credentials, are answered as usual.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_answers_options_requests(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+
+		$response = $this->dispatch( 'OPTIONS', '/wp/v2/posts' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayHasKey( 'endpoints', $response->get_data() );
+	}
+
+	/**
+	 * A truthy value from the filter counts as public.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_filter_truthy_value_keeps_request_public(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn () => 1 );
+
+		$this->assertSame( 200, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
 	 * The filter receives each request and can keep it public.
 	 *
 	 * @runInSeparateProcess
