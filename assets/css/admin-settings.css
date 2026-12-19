@@ -270,3 +270,9 @@
 	background: #fff;
 	box-shadow: inset 0 -1px 0 #c3c4c7;
 }
+
+/* Show a setting's list of details as a bulleted list under its description. */
+.openid-connect-generic--field-list {
+	list-style: disc;
+	margin: 0.5em 0 0 2em;
+}

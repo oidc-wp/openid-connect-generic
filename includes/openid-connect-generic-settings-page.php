@@ -655,7 +655,14 @@ class OpenID_Connect_Generic_Settings_Page {
 			'enforce_privacy'   => array(
 				'title'       => __( 'Enforce Privacy', 'daggerhart-openid-connect-generic' ),
 				'label'       => __( 'Only show the site to logged in users', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Everyone else is sent to log in first, and can\'t read the site through its feeds or REST API. This is a simple privacy feature; sites that need more protection should use a dedicated plugin.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'A simple privacy feature: sites that need more protection should use a dedicated plugin. For visitors who aren\'t logged in:', 'daggerhart-openid-connect-generic' ),
+				'list'        => array(
+					__( 'Pages send them to log in first.', 'daggerhart-openid-connect-generic' ),
+					__( 'Feeds show "Private site" instead of posts and comments.', 'daggerhart-openid-connect-generic' ),
+					__( 'The REST API refuses their requests.', 'daggerhart-openid-connect-generic' ),
+					__( 'XML-RPC pingbacks are turned off.', 'daggerhart-openid-connect-generic' ),
+					__( 'Not covered: uploaded files, other plugins\' logged-out AJAX handlers, and WPGraphQL.', 'daggerhart-openid-connect-generic' ),
+				),
 				'type'        => 'checkbox',
 			),
 			'password_login'    => array(
@@ -1306,6 +1313,8 @@ class OpenID_Connect_Generic_Settings_Page {
 	/**
 	 * Output the field description, and example if present.
 	 *
+	 * A field's optional 'list' of plain text items is shown as a list after the description.
+	 *
 	 * @param array $field The settings field definition array.
 	 *
 	 * @return void
@@ -1332,6 +1341,13 @@ class OpenID_Connect_Generic_Settings_Page {
 				</strong>
 			<?php endif; ?>
 		</p>
+		<?php if ( ! empty( $field['list'] ) && is_array( $field['list'] ) ) : ?>
+			<ul class="openid-connect-generic--field-list">
+				<?php foreach ( $field['list'] as $item ) : ?>
+					<li><?php print esc_html( $item ); ?></li>
+				<?php endforeach; ?>
+			</ul>
+		<?php endif; ?>
 		<?php
 	}
 
