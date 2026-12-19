@@ -1,5 +1,5 @@
 === OpenID Connect Generic Client ===
-Contributors: daggerhart, tnolte
+Contributors: daggerhart
 Tags: security, login, oauth2, openidconnect, apps, authentication, autologin, sso
 Requires at least: 6.7
 Tested up to: 7.2
