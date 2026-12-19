@@ -13,6 +13,8 @@ use OpenIdConnectGeneric\Logging\LogEntry;
 use OpenIdConnectGeneric\Logging\LogQuery;
 use OpenIdConnectGeneric\Logging\LogRepository;
 
+defined( 'ABSPATH' ) || exit;
+
 if ( ! class_exists( 'WP_List_Table' ) ) {
 	require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 }
