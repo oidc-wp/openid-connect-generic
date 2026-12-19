@@ -136,4 +136,16 @@
 	<rule ref="Generic.ControlStructures.DisallowYodaConditions">
 		<include-pattern>*/src/*</include-pattern>
 	</rule>
+
+	<!--
+	#############################################################################
+	TEMPLATES
+	Short conditions may sit inline, so templates control the whitespace in
+	their output. Escaping and security sniffs still apply. The short echo
+	tag stays banned: Plugin Check rejects it whatever this ruleset says.
+	#############################################################################
+	-->
+	<rule ref="Squiz.ControlStructures.ControlSignature.NewlineAfterOpenBrace">
+		<exclude-pattern>*/templates/*</exclude-pattern>
+	</rule>
 </ruleset>

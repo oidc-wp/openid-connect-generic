@@ -433,6 +433,17 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The login tab says who sees the login button shortcode, and how to show it to everyone.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_login_tab_explains_shortcode_visibility() {
+		$output = $this->render_settings_page( $this->create_settings_page() );
+
+		$this->assertStringContainsString( 'Shown only to logged out visitors. Add <code>show_to="everyone"</code> to show it to logged in users too.', $this->get_tab_panel( $output, 'login' ) );
+	}
+
+	/**
 	 * Settings are grouped into the tab they belong to.
 	 *
 	 * @group SettingsPageTests

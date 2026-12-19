@@ -4,7 +4,7 @@
  * The icon image is a mask set per site, added after this file.
  */
 
-/* Deprecated class: .openid-connect-login-button-icon */
+/* Deprecated in 3.13.0, removed in 4.0.0: .openid-connect-login-button-icon */
 .openid-connect-login-button-icon,
 /* Draw the icon in the button's text colour. */
 .openid-connect-generic--login-button-icon {

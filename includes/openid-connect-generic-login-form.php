@@ -101,7 +101,7 @@ class OpenID_Connect_Generic_Login_Form {
 		add_filter( 'login_message', array( $login_form, 'handle_login_page' ), 99 );
 
 		// Add a shortcode for the login button.
-		add_shortcode( 'openid_connect_generic_login_button', array( $login_form, 'make_login_button' ) );
+		add_shortcode( 'openid_connect_generic_login_button', array( $login_form, 'make_login_button_shortcode' ) );
 
 		// Print the CSS for the login button icon.
 		add_action( 'wp_footer', array( $login_form, 'print_icon_styles' ) );
@@ -450,9 +450,40 @@ class OpenID_Connect_Generic_Login_Form {
 	 * @return string
 	 */
 	private function get_login_button_text() {
-		return ! empty( trim( $this->settings->login_button_text ?? '' ) )
-			? $this->settings->login_button_text
-			: __( 'Login with OpenID Connect', 'daggerhart-openid-connect-generic' );
+		return $this->get_button_settings()->buttonText();
+	}
+
+	/**
+	 * The login button settings, read from this form's own settings object so forms built with their own settings keep them.
+	 *
+	 * @return \OpenIdConnectGeneric\Login\LoginButtonSettings
+	 */
+	private function get_button_settings() {
+		return new \OpenIdConnectGeneric\Login\LoginButtonSettings(
+			new \OpenIdConnectGeneric\Settings\LegacySettingsReader(
+				function () {
+					return $this->settings;
+				}
+			)
+		);
+	}
+
+	/**
+	 * The login button shortcode, shown only to logged out visitors unless show_to="everyone".
+	 *
+	 * The other placements call make_login_button() directly and show the button to everyone.
+	 *
+	 * @param array|string $atts Shortcode attributes; an empty string when there are none.
+	 *
+	 * @return string
+	 */
+	public function make_login_button_shortcode( $atts = array() ) {
+		$atts = is_array( $atts ) ? $atts : array();
+		if ( ! isset( $atts['show_to'] ) ) {
+			$atts['show_to'] = 'logged-out';
+		}
+
+		return $this->make_login_button( $atts );
 	}
 
 	/**
@@ -465,29 +496,36 @@ class OpenID_Connect_Generic_Login_Form {
 	 */
 	public function make_login_button( $atts = array() ) {
 
+		$button_settings = $this->get_button_settings();
+
 		$atts = shortcode_atts(
 			array(
-				'button_text' => $this->get_login_button_text(),
+				'button_text' => $button_settings->buttonText(),
 				'endpoint_login' => $this->settings->endpoint_login,
 				'scope' => $this->settings->scope,
 				'client_id' => $this->settings->client_id,
 				'redirect_uri' => $this->client->get_redirect_uri(),
 				'redirect_to' => $this->client_wrapper->get_redirect_to(),
 				'acr_values' => $this->settings->acr_values,
+				// The shortcode passes "logged-out" (make_login_button_shortcode()); the other placements show the button to everyone.
+				'show_to' => 'everyone',
 			),
 			$atts,
 			'openid_connect_generic_login_button'
 		);
 
+		// Decided after the shortcode attributes filter, so a site can change it for every shortcode.
+		// Any value other than "logged-out", in any case, shows the button, so a mistyped value never hides it.
+		if ( 'logged-out' === strtolower( trim( (string) $atts['show_to'] ) ) && is_user_logged_in() ) {
+			return '';
+		}
+
 		$text = apply_filters( 'openid-connect-generic-login-button-text', $atts['button_text'] );
-		$text = esc_html( $text );
 
 		// The icon is drawn by print_icon_styles() in the button's text colour.
-		$icon     = '';
-		$icon_url = $this->settings->login_button_icon;
-		if ( ! empty( $icon_url ) ) {
+		$show_icon = ! empty( $button_settings->iconUrl() );
+		if ( $show_icon ) {
 			$this->icon_used = true;
-			$icon = '<span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>';
 		}
 
 		$href = $this->client_wrapper->get_authentication_url(
@@ -500,18 +538,15 @@ class OpenID_Connect_Generic_Login_Form {
 				'acr_values' => $atts['acr_values'],
 			)
 		);
-		$href = esc_url( $href );
 
-		$login_button = sprintf(
-			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
-			"\t" . '<a class="button button-large" href="%1$s">%2$s%3$s</a>' . "\n" .
-			'</div>',
-			$href,
-			$icon,
-			$text
+		return OpenID_Connect_Generic::container()->get( \OpenIdConnectGeneric\View\Renderer::class )->render(
+			'Login/login-button',
+			array(
+				'url' => $href,
+				'text' => (string) $text,
+				'show_icon' => $show_icon,
+			)
 		);
-
-		return $login_button;
 	}
 
 	/**
