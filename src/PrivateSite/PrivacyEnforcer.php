@@ -25,12 +25,23 @@ final class PrivacyEnforcer {
 	}
 
 	/**
-	 * Send a logged out visitor of a private site to the login page.
+	 * Send a logged out visitor of a private site to the login page, unless a site has kept the request public.
 	 *
 	 * Exits when it redirects.
 	 */
 	public function redirectIfPrivate(): void {
 		if ( ! $this->isPrivateForVisitor() ) {
+			return;
+		}
+
+		/**
+		 * Keep a request public while privacy mode is on, such as a page anyone may see.
+		 *
+		 * Runs on template_redirect, so conditional tags such as is_page() describe the request. Only true makes the request public, so a callback that returns anything else keeps the site private. It skips only the redirect to the login page: comments and pings stay closed, trackback requests still go to log in, feeds the callback allows keep their "Private site" text, and the REST API has its own filter.
+		 *
+		 * @param bool $public Whether logged out visitors may see the request. Default false.
+		 */
+		if ( apply_filters( 'openid-connect-generic-private-site-allowed-public', false ) === true ) {
 			return;
 		}
 
@@ -103,7 +114,7 @@ final class PrivacyEnforcer {
 		 * @param bool             $public  Whether logged out visitors may make the request. Default false.
 		 * @param \WP_REST_Request $request The request, with its route, method and parameters.
 		 */
-		if ( apply_filters( 'openid-connect-generic-private-site-rest-is-public', false, $request ) === true ) {
+		if ( apply_filters( 'openid-connect-generic-private-site-rest-allowed-public', false, $request ) === true ) {
 			return $result;
 		}
 

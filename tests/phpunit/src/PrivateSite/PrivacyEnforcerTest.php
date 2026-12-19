@@ -123,6 +123,136 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page the filter allows is public to logged out visitors, and other pages still go to the login page.
+	 */
+	public function test_filter_allows_page_publicly(): void {
+		$public = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$private = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		wp_set_current_user( 0 );
+		$calls = 0;
+		add_filter(
+			'openid-connect-generic-private-site-allowed-public',
+			function ( $allowed ) use ( $public, &$calls ) {
+				++$calls;
+				$this->assertFalse( $allowed );
+				return is_page( $public );
+			}
+		);
+		// go_to() unsets $pagenow, which later tests read.
+		$pagenow = $GLOBALS['pagenow'] ?? null;
+
+		try {
+			$this->go_to( get_permalink( $public ) );
+			$this->assertNull( $this->redirect( $this->enforcer( true ) ) );
+
+			$this->go_to( get_permalink( $private ) );
+			$this->assertNotNull( $this->redirect( $this->enforcer( true ) ) );
+		} finally {
+			$GLOBALS['pagenow'] = $pagenow;
+		}
+
+		$this->assertSame( 2, $calls );
+	}
+
+	/**
+	 * Only true from the filter makes a request public; any other value keeps it private.
+	 */
+	public function test_filter_only_true_allows_publicly(): void {
+		wp_set_current_user( 0 );
+		$value = null;
+		add_filter(
+			'openid-connect-generic-private-site-allowed-public',
+			function () use ( &$value ) {
+				return $value;
+			}
+		);
+
+		foreach ( [ 1, '1', 'true', [ 'yes' ], new \WP_Error( 'denied' ), null, false ] as $value ) {
+			$this->assertNotNull( $this->redirect( $this->enforcer( true ) ), var_export( $value, true ) );
+		}
+
+		$value = true;
+		$this->assertNull( $this->redirect( $this->enforcer( true ) ) );
+	}
+
+	/**
+	 * The filter is only asked about requests that would go to the login page.
+	 */
+	public function test_filter_not_called_when_not_redirecting(): void {
+		$calls = 0;
+		add_filter(
+			'openid-connect-generic-private-site-allowed-public',
+			function ( $allowed ) use ( &$calls ) {
+				++$calls;
+				return $allowed;
+			}
+		);
+
+		wp_set_current_user( 0 );
+		$this->assertNull( $this->redirect( $this->enforcer( false ) ) );
+		wp_set_current_user( self::factory()->user->create() );
+		$this->assertNull( $this->redirect( $this->enforcer( true ) ) );
+
+		$this->assertSame( 0, $calls );
+	}
+
+	/**
+	 * A request the filter allows only skips the page redirect: comments, pings, trackbacks and the feed text stay private.
+	 */
+	public function test_allowed_request_only_skips_page_redirect(): void {
+		$page = self::factory()->post->create(
+			[
+				'post_type'      => 'page',
+				'comment_status' => 'open',
+				'ping_status'    => 'open',
+			]
+		);
+		wp_set_current_user( 0 );
+		add_filter( 'openid-connect-generic-private-site-allowed-public', '__return_true' );
+		$this->setRunningPrivacy( true );
+
+		$this->assertFalse( comments_open( $page ) );
+		$this->assertFalse( pings_open( $page ) );
+		$this->assertSame( 'Private site', $this->enforcer( true )->feedContent( 'Secret' ) );
+		$this->assertStringStartsWith( wp_login_url(), (string) $this->goToRedirect( add_query_arg( 'tb', '1', get_permalink( $page ) ) ) );
+
+		// Without privacy mode, the page's own settings stand.
+		$this->setRunningPrivacy( false );
+		$this->assertTrue( comments_open( $page ) );
+		$this->assertTrue( pings_open( $page ) );
+	}
+
+	/**
+	 * The running plugin's redirect asks the filter on template_redirect, where conditional tags describe the request.
+	 */
+	public function test_running_redirect_applies_filter_on_template_redirect(): void {
+		$public = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$private = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		wp_set_current_user( 0 );
+		$this->setRunningPrivacy( true );
+		add_filter( 'openid-connect-generic-private-site-allowed-public', fn ( $allowed ) => is_page( $public ) ? true : $allowed );
+		$stop = function ( string $location ): void {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+		$pagenow = $GLOBALS['pagenow'] ?? null;
+
+		try {
+			$this->go_to( get_permalink( $public ) );
+			do_action( 'template_redirect' );
+			$this->addToAssertionCount( 1 );
+
+			$this->go_to( get_permalink( $private ) );
+			$this->expectException( RuntimeException::class );
+			$this->expectExceptionMessageMatches( '/^' . preg_quote( wp_login_url(), '/' ) . '/' );
+			do_action( 'template_redirect' );
+		} finally {
+			$GLOBALS['pagenow'] = $pagenow;
+			$GLOBALS['wp_current_filter'] = [];
+		}
+	}
+
+	/**
 	 * A logged in user stays on a private site.
 	 */
 	public function test_leaves_logged_in_user(): void {
@@ -271,7 +401,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	public function test_rest_allowed_for_logged_in_user_and_when_off(): void {
 		$filtered = 0;
 		add_filter(
-			'openid-connect-generic-private-site-rest-is-public',
+			'openid-connect-generic-private-site-rest-allowed-public',
 			function ( $public ) use ( &$filtered ) {
 				++$filtered;
 				return $public;
@@ -383,7 +513,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$value = null;
 		add_filter(
-			'openid-connect-generic-private-site-rest-is-public',
+			'openid-connect-generic-private-site-rest-allowed-public',
 			function () use ( &$value ) {
 				return $value;
 			}
@@ -398,6 +528,20 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The REST filter's old name, never released, does nothing.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rest_filter_old_name_does_nothing(): void {
+		$this->setRunningPrivacy( true );
+		wp_set_current_user( 0 );
+		add_filter( 'openid-connect-generic-private-site-rest-is-public', '__return_true' );
+
+		$this->assertSame( 401, $this->dispatch( 'GET', '/wp/v2/posts' )->get_status() );
+	}
+
+	/**
 	 * The filter receives each request and can keep it public.
 	 *
 	 * @runInSeparateProcess
@@ -408,7 +552,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$received = [];
 		add_filter(
-			'openid-connect-generic-private-site-rest-is-public',
+			'openid-connect-generic-private-site-rest-allowed-public',
 			function ( $public, $request ) use ( &$received ) {
 				$received[] = [ $public, $request->get_method(), $request->get_route() ];
 				return $request->get_route() === '/wp/v2/types';
@@ -433,7 +577,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->dispatch( 'POST', '/batch/v1' )->get_status() );
 
-		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn ( $public, $request ) => $request->get_route() === '/batch/v1', 10, 2 );
+		add_filter( 'openid-connect-generic-private-site-rest-allowed-public', fn ( $public, $request ) => $request->get_route() === '/batch/v1', 10, 2 );
 		$request = new WP_REST_Request( 'POST', '/batch/v1' );
 		$request->set_body_params(
 			[
@@ -463,7 +607,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->setRunningPrivacy( true );
 		wp_set_current_user( 0 );
 		self::factory()->post->create( [ 'post_author' => self::factory()->user->create() ] );
-		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn ( $public, $request ) => $request->get_route() === '/wp/v2/posts', 10, 2 );
+		add_filter( 'openid-connect-generic-private-site-rest-allowed-public', fn ( $public, $request ) => $request->get_route() === '/wp/v2/posts', 10, 2 );
 
 		$response = $this->dispatch( 'GET', '/wp/v2/posts' );
 		$data = rest_get_server()->response_to_data( $response, true );

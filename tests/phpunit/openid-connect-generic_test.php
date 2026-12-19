@@ -589,6 +589,20 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the main class's redirect callback keeps a request public when the filter returns true.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_redirect_allows_filtered_request() {
+
+		wp_set_current_user( 0 );
+		add_filter( 'openid-connect-generic-private-site-allowed-public', '__return_true' );
+
+		$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+
+	}
+
+	/**
 	 * Test a logged in user is not redirected when privacy is enforced.
 	 *
 	 * @group PluginTests
