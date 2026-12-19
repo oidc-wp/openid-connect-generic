@@ -632,20 +632,20 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the authorize ajax action is not redirected, so login can complete.
+	 * Test a front-end request is redirected whatever its action; the login callback's ajax requests never reach the redirect.
 	 *
 	 * @group PluginTests
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_privacy_allows_authorize_ajax_action() {
+	public function test_privacy_redirects_front_end_request_with_authorize_action() {
 
 		define( 'DOING_AJAX', true );
 		wp_set_current_user( 0 );
 		$_GET['action'] = 'openid-connect-authorize';
 
-		$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+		$this->assertNotNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
 
 	}
 

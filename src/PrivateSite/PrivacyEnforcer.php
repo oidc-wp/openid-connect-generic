@@ -10,7 +10,7 @@ declare( strict_types=1 );
 namespace OpenIdConnectGeneric\PrivateSite;
 
 /**
- * Keeps a private site's pages and feeds from logged out visitors.
+ * Keeps a private site's pages, feeds, REST API, comments, pingbacks and trackbacks from logged out visitors.
  *
  * @internal
  */
@@ -30,11 +30,42 @@ final class PrivacyEnforcer {
 	 * Exits when it redirects.
 	 */
 	public function redirectIfPrivate(): void {
-		if ( ! $this->isPrivateForVisitor() || $this->isAuthorizeAjaxRequest() ) {
+		if ( ! $this->isPrivateForVisitor() ) {
 			return;
 		}
 
 		auth_redirect();
+	}
+
+	/**
+	 * Send a logged out visitor's trackback request on a private site to the login page, since wp-trackback.php otherwise redirects to the post's permalink.
+	 *
+	 * Exits when it redirects.
+	 */
+	public function redirectTrackbackIfPrivate(): void {
+		if ( ! is_trackback() || ! $this->isPrivateForVisitor() ) {
+			return;
+		}
+
+		auth_redirect();
+	}
+
+	/**
+	 * Close a private site's comments to logged out visitors, so they can't post one.
+	 *
+	 * @param mixed $open Whether comments are open.
+	 */
+	public function commentsOpen( mixed $open ): mixed {
+		return $this->isPrivateForVisitor() ? false : $open;
+	}
+
+	/**
+	 * Close a private site's pingbacks and trackbacks to logged out visitors, which is everyone who sends one.
+	 *
+	 * @param mixed $open Whether pings are open.
+	 */
+	public function pingsOpen( mixed $open ): mixed {
+		return $this->isPrivateForVisitor() ? false : $open;
 	}
 
 	/**
@@ -108,18 +139,5 @@ final class PrivacyEnforcer {
 	 */
 	private function isPrivateForVisitor(): bool {
 		return $this->settings->isEnabled() && ! is_user_logged_in();
-	}
-
-	/**
-	 * Whether this is the login callback's ajax request, which must stay reachable to complete a login.
-	 */
-	private function isAuthorizeAjaxRequest(): bool {
-		// Compared raw, as released.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$action = $_GET['action'] ?? null;
-
-		return defined( 'DOING_AJAX' )
-			&& (bool) constant( 'DOING_AJAX' )
-			&& $action === 'openid-connect-authorize';
 	}
 }

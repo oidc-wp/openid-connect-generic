@@ -57,9 +57,9 @@ class PrivateSiteServiceProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The provider hooks the REST and XML-RPC checks on its enforcer.
+	 * The provider hooks the REST, XML-RPC, comment, ping and trackback checks on its enforcer.
 	 */
-	public function test_boot_hooks_rest_and_xmlrpc(): void {
+	public function test_boot_hooks_privacy_checks(): void {
 		$container = new Container();
 		$container->set( SettingsReaderInterface::class, fn () => new LegacySettingsReader( fn () => new OpenID_Connect_Generic_Option_Settings( [] ) ) );
 		$provider = new PrivateSiteServiceProvider();
@@ -69,6 +69,9 @@ class PrivateSiteServiceProviderTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, has_filter( 'rest_pre_dispatch', [ $enforcer, 'restPreDispatch' ] ) );
 		$this->assertSame( 999, has_filter( 'xmlrpc_methods', [ $enforcer, 'xmlrpcMethods' ] ) );
+		$this->assertSame( 1000, has_filter( 'comments_open', [ $enforcer, 'commentsOpen' ] ) );
+		$this->assertSame( 1000, has_filter( 'pings_open', [ $enforcer, 'pingsOpen' ] ) );
+		$this->assertSame( 0, has_action( 'wp', [ $enforcer, 'redirectTrackbackIfPrivate' ] ) );
 	}
 
 	/**
