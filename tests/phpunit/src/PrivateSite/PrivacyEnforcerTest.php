@@ -271,7 +271,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	public function test_rest_allowed_for_logged_in_user_and_when_off(): void {
 		$filtered = 0;
 		add_filter(
-			'openid-connect-generic-private-site-rest-is-public',
+			'openid-connect-generic-private-site-rest-allowed-public',
 			function ( $public ) use ( &$filtered ) {
 				++$filtered;
 				return $public;
@@ -383,7 +383,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$value = null;
 		add_filter(
-			'openid-connect-generic-private-site-rest-is-public',
+			'openid-connect-generic-private-site-rest-allowed-public',
 			function () use ( &$value ) {
 				return $value;
 			}
@@ -408,7 +408,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$received = [];
 		add_filter(
-			'openid-connect-generic-private-site-rest-is-public',
+			'openid-connect-generic-private-site-rest-allowed-public',
 			function ( $public, $request ) use ( &$received ) {
 				$received[] = [ $public, $request->get_method(), $request->get_route() ];
 				return $request->get_route() === '/wp/v2/types';
@@ -433,7 +433,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->dispatch( 'POST', '/batch/v1' )->get_status() );
 
-		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn ( $public, $request ) => $request->get_route() === '/batch/v1', 10, 2 );
+		add_filter( 'openid-connect-generic-private-site-rest-allowed-public', fn ( $public, $request ) => $request->get_route() === '/batch/v1', 10, 2 );
 		$request = new WP_REST_Request( 'POST', '/batch/v1' );
 		$request->set_body_params(
 			[
@@ -463,7 +463,7 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 		$this->setRunningPrivacy( true );
 		wp_set_current_user( 0 );
 		self::factory()->post->create( [ 'post_author' => self::factory()->user->create() ] );
-		add_filter( 'openid-connect-generic-private-site-rest-is-public', fn ( $public, $request ) => $request->get_route() === '/wp/v2/posts', 10, 2 );
+		add_filter( 'openid-connect-generic-private-site-rest-allowed-public', fn ( $public, $request ) => $request->get_route() === '/wp/v2/posts', 10, 2 );
 
 		$response = $this->dispatch( 'GET', '/wp/v2/posts' );
 		$data = rest_get_server()->response_to_data( $response, true );

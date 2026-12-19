@@ -103,7 +103,7 @@ final class PrivacyEnforcer {
 		 * @param bool             $public  Whether logged out visitors may make the request. Default false.
 		 * @param \WP_REST_Request $request The request, with its route, method and parameters.
 		 */
-		if ( apply_filters( 'openid-connect-generic-private-site-rest-is-public', false, $request ) === true ) {
+		if ( apply_filters( 'openid-connect-generic-private-site-rest-allowed-public', false, $request ) === true ) {
 			return $result;
 		}
 

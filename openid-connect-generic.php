@@ -56,7 +56,7 @@ Notes
   - openid-connect-modify-id-token-claim-before-validation - modify the token claim before validation
   - openid-connect-generic-new-state-value     - modify the user's state value before it us saved.
   - openid-connect-generic-show-discovery-import - (bool) show the discovery document import on the settings page
-  - openid-connect-generic-private-site-rest-is-public - 2 args: (bool) keep a REST API request public while privacy mode is on (default false; only true makes it public), WP_REST_Request
+  - openid-connect-generic-private-site-rest-allowed-public - 2 args: (bool) keep a REST API request public while privacy mode is on (default false; only true makes it public), WP_REST_Request
 
   Actions
   - openid-connect-generic-user-create                     - 2 args: fires when a new user is created by this plugin
