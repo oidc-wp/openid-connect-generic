@@ -30,7 +30,7 @@ final class PrivacyEnforcer {
 	 * Exits when it redirects.
 	 */
 	public function redirectIfPrivate(): void {
-		if ( ! $this->isPrivateForVisitor() || $this->isAuthorizeAjaxRequest() ) {
+		if ( ! $this->isPrivateForVisitor() ) {
 			return;
 		}
 
@@ -108,18 +108,5 @@ final class PrivacyEnforcer {
 	 */
 	private function isPrivateForVisitor(): bool {
 		return $this->settings->isEnabled() && ! is_user_logged_in();
-	}
-
-	/**
-	 * Whether this is the login callback's ajax request, which must stay reachable to complete a login.
-	 */
-	private function isAuthorizeAjaxRequest(): bool {
-		// Compared raw, as released.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$action = $_GET['action'] ?? null;
-
-		return defined( 'DOING_AJAX' )
-			&& (bool) constant( 'DOING_AJAX' )
-			&& $action === 'openid-connect-authorize';
 	}
 }

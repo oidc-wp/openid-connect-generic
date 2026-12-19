@@ -154,17 +154,17 @@ class PrivacyEnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The login callback's ajax request is not redirected, so login can complete.
+	 * A front-end request is redirected whatever its action, even when DOING_AJAX is defined; the login callback's ajax requests never reach the redirect.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
-	public function test_allows_authorize_ajax_action(): void {
+	public function test_redirects_authorize_action_when_doing_ajax(): void {
 		define( 'DOING_AJAX', true );
 		wp_set_current_user( 0 );
 		$_GET['action'] = 'openid-connect-authorize';
 
-		$this->assertNull( $this->redirect( $this->enforcer( true ) ) );
+		$this->assertNotNull( $this->redirect( $this->enforcer( true ) ) );
 	}
 
 	/**
