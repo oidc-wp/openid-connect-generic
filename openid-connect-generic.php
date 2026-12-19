@@ -329,16 +329,7 @@ class OpenID_Connect_Generic {
 	 * @return void
 	 */
 	public function enforce_privacy_redirect() {
-		if ( $this->settings->enforce_privacy && ! is_user_logged_in() ) {
-			// The client endpoint relies on the wp-admin ajax endpoint.
-			if (
-				! defined( 'DOING_AJAX' ) ||
-				! boolval( constant( 'DOING_AJAX' ) ) ||
-				! isset( $_GET['action'] ) ||
-				'openid-connect-authorize' != $_GET['action'] ) {
-				auth_redirect();
-			}
-		}
+		$this->get_privacy_enforcer()->redirectIfPrivate();
 	}
 
 	/**
@@ -349,10 +340,24 @@ class OpenID_Connect_Generic {
 	 * @return mixed
 	 */
 	public function enforce_privacy_feeds( $content ) {
-		if ( $this->settings->enforce_privacy && ! is_user_logged_in() ) {
-			$content = __( 'Private site', 'daggerhart-openid-connect-generic' );
-		}
-		return $content;
+		return $this->get_privacy_enforcer()->feedContent( $content );
+	}
+
+	/**
+	 * The privacy enforcer, reading this instance's own settings object so instances built with their own settings keep them.
+	 *
+	 * @return \OpenIdConnectGeneric\PrivateSite\PrivacyEnforcer
+	 */
+	private function get_privacy_enforcer() {
+		return new \OpenIdConnectGeneric\PrivateSite\PrivacyEnforcer(
+			new \OpenIdConnectGeneric\PrivateSite\PrivateSiteSettings(
+				new \OpenIdConnectGeneric\Settings\LegacySettingsReader(
+					function () {
+						return $this->settings;
+					}
+				)
+			)
+		);
 	}
 
 	/**
@@ -814,6 +819,7 @@ class OpenID_Connect_Generic {
 				),
 				new \OpenIdConnectGeneric\View\ViewServiceProvider(),
 				new \OpenIdConnectGeneric\Login\LoginServiceProvider(),
+				new \OpenIdConnectGeneric\PrivateSite\PrivateSiteServiceProvider(),
 			)
 		);
 		$plugin->boot();
