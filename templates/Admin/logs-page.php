@@ -58,7 +58,7 @@ defined( 'ABSPATH' ) || exit;
 		<?php $context['table']->display(); ?>
 	</form>
 
-	<form method="post" action="<?php echo esc_url( $context['action_url'] ); ?>" class="openid-connect-generic--logs-clear">
+	<form method="post" action="<?php echo esc_url( $context['action_url'] ); ?>" class="openid-connect-generic--logs-clear" data-openid-connect-generic-confirm="<?php esc_attr_e( 'Delete every log entry? This can\'t be undone.', 'daggerhart-openid-connect-generic' ); ?>">
 		<?php wp_nonce_field( \OpenIdConnectGeneric\Admin\LogsPage::CLEAR_ACTION ); ?>
 		<input type="hidden" name="openid_connect_generic_action" value="clear-logs">
 		<?php submit_button( __( 'Clear All Logs', 'daggerhart-openid-connect-generic' ), 'delete', 'clear_logs', false ); ?>

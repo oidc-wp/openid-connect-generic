@@ -186,6 +186,7 @@ class LogsPageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'name="log_type"', $output );
 		$this->assertStringContainsString( '<input type="hidden" name="page" value="' . LogsPage::SLUG . '">', $output );
 		$this->assertStringContainsString( 'name="openid_connect_generic_action" value="clear-logs"', $output );
+		$this->assertStringContainsString( 'data-openid-connect-generic-confirm="Delete every log entry? This can&#039;t be undone."', $output );
 		$this->assertMatchesRegularExpression( '#name="_wpnonce" value="' . wp_create_nonce( LogsPage::CLEAR_ACTION ) . '"#', $output );
 		$this->assertStringNotContainsString( 'Logging is turned off', $output );
 		$this->assertStringNotContainsString( 'Logs cleared.', $output );
@@ -324,6 +325,8 @@ class LogsPageTest extends WP_UnitTestCase {
 		$this->assertSame( 'OpenID Connect Client - Logs', $GLOBALS['title'] );
 		$this->assertSame( LogsPage::PER_PAGE_OPTION, get_current_screen()->get_option( 'per_page', 'option' ) );
 		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-logs', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'daggerhart-openid-connect-generic-admin-logs', 'enqueued' ) );
+		$this->assertFileExists( dirname( __DIR__, 4 ) . '/assets/js/admin-logs.js' );
 		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
 		$this->assertFileExists( dirname( __DIR__, 4 ) . '/assets/css/admin-logs.css' );
 	}
