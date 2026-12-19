@@ -791,8 +791,14 @@ class OpenID_Connect_Generic_Settings_Page {
 			),
 			'log_limit'         => array(
 				'title'       => __( 'Log Limit', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Number of items to keep in the log. These logs are stored as an option in the database, so space is limited.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'How many of the newest log entries to keep. Older entries are removed as new ones are added.', 'daggerhart-openid-connect-generic' ),
 				'type'        => 'number',
+			),
+			'verbose_logging'   => array(
+				'title'       => __( 'Verbose Logging', 'daggerhart-openid-connect-generic' ),
+				'label'       => __( 'Also log routine events', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'Adds an entry each time a login URL is built and for every token, token refresh and user info request. On a busy site these can fill the log and push out errors, so turn this on only while troubleshooting.', 'daggerhart-openid-connect-generic' ),
+				'type'        => 'checkbox',
 			),
 		);
 
@@ -826,7 +832,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			'authorization_settings' => array( 'enforce_privacy' ),
 			'advanced_settings'      => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce' ),
 			'development_settings'   => array( 'no_sslverify', 'allow_internal_idp' ),
-			'log_settings'           => array( 'enable_logging', 'log_limit' ),
+			'log_settings'           => array( 'enable_logging', 'log_limit', 'verbose_logging' ),
 		);
 	}
 
@@ -953,13 +959,17 @@ class OpenID_Connect_Generic_Settings_Page {
 
 		wp_enqueue_style( 'daggerhart-openid-connect-generic-admin-settings', plugin_dir_url( __DIR__ ) . 'assets/css/admin-settings.css', array(), OpenID_Connect_Generic::VERSION, 'all' );
 		wp_enqueue_script( 'daggerhart-openid-connect-generic-admin-settings', plugin_dir_url( __DIR__ ) . 'assets/js/admin-settings.js', array(), OpenID_Connect_Generic::VERSION, true );
+		$page_nav = OpenID_Connect_Generic::container()->get( \OpenIdConnectGeneric\Admin\PageNav::class );
+		$page_nav->enqueueStyle();
 
 		$tabs = $this->get_tabs();
 
 		?>
 		<div class="wrap oidc-settings">
-			<h2><?php print esc_html( get_admin_page_title() ); ?></h2>
+			<h1><?php esc_html_e( 'OpenID Connect Client - Settings', 'daggerhart-openid-connect-generic' ); ?></h1>
 			<?php
+			$page_nav->display( 'settings' );
+
 			// WordPress prints its settings notices before this page runs, so print the import's own.
 			if ( $discovery_submitted ) {
 				settings_errors( 'openid-connect-generic' );
@@ -1031,12 +1041,11 @@ class OpenID_Connect_Generic_Settings_Page {
 							print '</div>';
 						}
 
-						if ( 'logs' === $tab_id && $this->settings->enable_logging ) {
+						if ( 'logs' === $tab_id ) {
 							?>
-							<h2><?php esc_html_e( 'Logs', 'daggerhart-openid-connect-generic' ); ?></h2>
-							<div id="logger-table-wrapper">
-								<?php print wp_kses_post( $this->logger->get_logs_table() ); ?>
-							</div>
+							<p>
+								<a class="button" href="<?php print esc_url( \OpenIdConnectGeneric\Admin\LogsPage::url() ); ?>"><?php esc_html_e( 'View Logs', 'daggerhart-openid-connect-generic' ); ?></a>
+							</p>
 							<?php
 						}
 						?>

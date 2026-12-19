@@ -21,7 +21,7 @@ final class LoggingSettings {
 	/**
 	 * The number of entries kept when no limit is set.
 	 */
-	private const DEFAULT_LIMIT = 1000;
+	private const DEFAULT_LIMIT = 10000;
 
 	/**
 	 * Set up the settings.
@@ -36,6 +36,13 @@ final class LoggingSettings {
 	 */
 	public function isEnabled(): bool {
 		return (bool) $this->settings->get( 'enable_logging' );
+	}
+
+	/**
+	 * Whether routine events, which add many entries on a busy site, are written too.
+	 */
+	public function isVerbose(): bool {
+		return (bool) $this->settings->get( 'verbose_logging' );
 	}
 
 	/**

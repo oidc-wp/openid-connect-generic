@@ -177,6 +177,21 @@ final class LogRepository {
 	}
 
 	/**
+	 * The users of the stored entries, 0 being visitors, for filtering by user.
+	 *
+	 * @return int[]
+	 */
+	public function userIds(): array {
+		if ( ! $this->schema->ensureOnce( $this ) ) {
+			return [];
+		}
+
+		$wpdb = $this->wpdb;
+
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT user_id FROM %i ORDER BY user_id', $this->tableName() ) ) );
+	}
+
+	/**
 	 * Remove every entry.
 	 */
 	public function clear(): void {
@@ -208,10 +223,16 @@ final class LogRepository {
 			$args[] = $query->userId;
 		}
 		if ( $query->search !== null && $query->search !== '' ) {
-			$like = '%' . $this->wpdb->esc_like( $query->search ) . '%';
-			$clauses[] = '( data LIKE %s OR uri LIKE %s )';
-			$args[] = $like;
-			$args[] = $like;
+			// Addresses are stored percent-encoded, so a search for text as the Logs page shows it also matches its encoded form.
+			$terms = array_unique( [ $query->search, rawurlencode( $query->search ) ] );
+			$matches = [];
+			foreach ( $terms as $term ) {
+				$like = '%' . $this->wpdb->esc_like( $term ) . '%';
+				$matches[] = 'data LIKE %s OR uri LIKE %s';
+				$args[] = $like;
+				$args[] = $like;
+			}
+			$clauses[] = '( ' . implode( ' OR ', $matches ) . ' )';
 		}
 
 		return [ implode( ' AND ', $clauses ), $args ];

@@ -458,7 +458,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			'users'      => array( 'identity_key', 'identify_with_username', 'link_existing_users', 'link_unverified_users', 'create_if_does_not_exist', 'nickname_key', 'email_format', 'displayname_format', 'redirect_user_back', 'token_refresh_enable', 'backchannel_logout', 'redirect_on_logout' ),
 			'privacy'    => array( 'enforce_privacy' ),
 			'advanced'   => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce', 'no_sslverify', 'allow_internal_idp' ),
-			'logs'       => array( 'enable_logging', 'log_limit' ),
+			'logs'       => array( 'enable_logging', 'log_limit', 'verbose_logging' ),
 		);
 
 		foreach ( $expected as $tab => $keys ) {
@@ -683,6 +683,54 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<li>42</li>', $output );
 		$this->assertStringContainsString( '<p class="description">&lt;i&gt;intro&lt;/i&gt;</p>', $output );
 		$this->assertStringNotContainsString( 'Array', $output );
+	}
+
+	/**
+	 * The fields filter receives the logging settings in their section, and its changes to them show on the Logs tab.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_fields_filter_receives_logging_settings() {
+		$received = array();
+		$callback = function ( $fields ) use ( &$received ) {
+			$received = $fields;
+			$fields['log_limit']['title'] = 'Filtered Log Limit';
+			return $fields;
+		};
+		add_filter( 'openid-connect-generic-settings-fields', $callback );
+
+		try {
+			$output = $this->render_settings_page( $this->create_settings_page() );
+		} finally {
+			remove_filter( 'openid-connect-generic-settings-fields', $callback );
+		}
+
+		$this->assertSame( 'log_settings', $received['enable_logging']['section'] );
+		$this->assertSame( 'checkbox', $received['enable_logging']['type'] );
+		$this->assertSame( 'log_settings', $received['log_limit']['section'] );
+		$this->assertSame( 'number', $received['log_limit']['type'] );
+		$this->assertSame( 'log_settings', $received['verbose_logging']['section'] );
+		$this->assertSame( 'checkbox', $received['verbose_logging']['type'] );
+		$keys = array_keys( $received );
+		$this->assertSame( array( 'enable_logging', 'log_limit' ), array_slice( $keys, array_search( 'enable_logging', $keys, true ), 2 ), 'Logging settings stay together, in order.' );
+		$this->assertStringContainsString( 'Filtered Log Limit', $this->get_tab_panel( $output, 'logs' ) );
+	}
+
+	/**
+	 * The Logs tab links to the Logs page instead of listing entries, and the page links to it from its navigation.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_logs_tab_links_to_logs_page() {
+		$output = $this->render_settings_page( $this->create_settings_page( array( 'enable_logging' => 1 ) ) );
+		$logs_url = esc_url( \OpenIdConnectGeneric\Admin\LogsPage::url() );
+
+		$this->assertStringContainsString( '<a class="button" href="' . $logs_url . '">View Logs</a>', $this->get_tab_panel( $output, 'logs' ) );
+		$this->assertStringContainsString( 'class="current" aria-current="page">Settings</a>', $output );
+		$this->assertStringContainsString( '<a href="' . $logs_url . '">Logs</a>', $output );
+		$this->assertStringNotContainsString( 'logger-table', $output );
+		$this->assertStringContainsString( '<h1>OpenID Connect Client - Settings</h1>', $output );
+		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
 	}
 
 	/**

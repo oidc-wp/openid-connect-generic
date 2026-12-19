@@ -350,7 +350,7 @@ class OpenID_Connect_Generic_Client {
 		$start_time = microtime( true );
 		$response   = $this->http_post( $this->endpoint_token, $request );
 		$end_time   = microtime( true );
-		$this->logger->log( $this->endpoint_token, 'request_authentication_token', $end_time - $start_time );
+		$this->logger->log( $this->endpoint_token, 'token-request', $end_time - $start_time );
 
 		if ( is_wp_error( $response ) ) {
 			$response->add( 'request_authentication_token', __( 'Request for authentication token failed.', 'daggerhart-openid-connect-generic' ) );
@@ -383,7 +383,7 @@ class OpenID_Connect_Generic_Client {
 		$start_time = microtime( true );
 		$response   = $this->http_post( $this->endpoint_token, $request );
 		$end_time   = microtime( true );
-		$this->logger->log( $this->endpoint_token, 'request_new_tokens', $end_time - $start_time );
+		$this->logger->log( $this->endpoint_token, 'token-refresh', $end_time - $start_time );
 
 		if ( is_wp_error( $response ) ) {
 			$response->add( 'refresh_token', __( 'Refresh token failed.', 'daggerhart-openid-connect-generic' ) );
@@ -460,7 +460,7 @@ class OpenID_Connect_Generic_Client {
 		}
 
 		$end_time = microtime( true );
-		$this->logger->log( $this->endpoint_userinfo, 'request_userinfo', $end_time - $start_time );
+		$this->logger->log( $this->endpoint_userinfo, 'userinfo-request', $end_time - $start_time );
 
 		if ( is_wp_error( $response ) ) {
 			$response->add( 'request_userinfo', __( 'Request for userinfo failed.', 'daggerhart-openid-connect-generic' ) );

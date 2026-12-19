@@ -287,6 +287,7 @@ class OpenID_Connect_Generic_Option_Logger_Test extends WP_UnitTestCase {
 	 */
 	public function test_get_logs_table_lists_newest_first_escaped() {
 
+		$this->setExpectedDeprecated( 'OpenID_Connect_Generic_Option_Logger::get_logs_table' );
 		$this->logger->log( 'older entry', 'older-type' );
 		$this->logger->log( '<script>newer</script>', 'newer-type' );
 
@@ -299,4 +300,16 @@ class OpenID_Connect_Generic_Option_Logger_Test extends WP_UnitTestCase {
 
 	}
 
+	/**
+	 * The plugin's own logger takes verbose logging as its fifth argument; other loggers leave routine events out.
+	 *
+	 * @group LoggerTests
+	 */
+	public function test_verbose_logging_argument() {
+		$quiet = new OpenID_Connect_Generic_Option_Logger( 'error', true, 10, true );
+		$this->assertFalse( $quiet->log( 'routine', 'token-request' ) );
+
+		$verbose = new OpenID_Connect_Generic_Option_Logger( 'error', true, 10, true, true );
+		$this->assertTrue( $verbose->log( 'routine', 'token-request' ) );
+	}
 }

@@ -174,10 +174,15 @@ class LogRepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( [ 'alice logged in' ], $this->data( new LogQuery( search: 'alice' ) ) );
 		$this->assertSame( [ 'bad state' ], $this->data( new LogQuery( search: '/two' ) ), 'Search covers the URI.' );
 		$this->assertSame( [ '100% literal' ], $this->data( new LogQuery( search: '0%' ) ), 'Wildcards in the search are taken literally.' );
+		$this->store( 'login', 'redirect', 0, '/cb?redirect_to=https%3A%2F%2Fsite.example.com%2Fwp-admin%2F' );
+		$this->assertSame( [ 'redirect' ], $this->data( new LogQuery( search: 'https://site.example.com/wp-admin/' ) ), 'A search as shown also finds its encoded form.' );
+		$this->assertSame( [ 'redirect' ], $this->data( new LogQuery( search: 'https%3A%2F%2Fsite' ) ), 'An encoded search finds itself.' );
 
-		$this->assertSame( 4, $this->repository->count( new LogQuery() ) );
+		$this->assertSame( 5, $this->repository->count( new LogQuery() ) );
 		$this->assertSame( 2, $this->repository->count( new LogQuery( type: 'error', perPage: 1 ) ), 'The count ignores paging.' );
 		$this->assertSame( [ 'error', 'login' ], $this->repository->types() );
+		$this->assertSame( 1, $this->repository->count( new LogQuery( search: 'https://site.example.com/wp-admin/' ) ) );
+		$this->assertSame( [ 0, 1, 2 ], $this->repository->userIds() );
 	}
 
 	/**

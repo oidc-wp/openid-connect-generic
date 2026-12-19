@@ -67,13 +67,15 @@ class LoggerTest extends WP_UnitTestCase {
 	 * @param bool   $enabled     Whether logging is enabled.
 	 * @param int    $limit       How many entries to keep.
 	 * @param string $defaultType The default type.
+	 * @param bool   $verbose     Whether routine events are logged too.
 	 */
-	private function logger( bool $enabled = true, int $limit = 10, string $defaultType = 'none' ): Logger {
+	private function logger( bool $enabled = true, int $limit = 10, string $defaultType = 'none', bool $verbose = false ): Logger {
 		$settings = new LoggingSettings(
 			new ArraySettingsReader(
 				[
-					'enable_logging' => $enabled,
-					'log_limit'      => $limit,
+					'enable_logging'  => $enabled,
+					'log_limit'       => $limit,
+					'verbose_logging' => $verbose,
 				]
 			)
 		);
@@ -160,5 +162,31 @@ class LoggerTest extends WP_UnitTestCase {
 
 		unset( $_SERVER['REQUEST_URI'] );
 		$this->assertSame( 'Unknown', $this->logger()->entry( 'data' )->uri );
+	}
+
+	/**
+	 * Routine event types are stored only with verbose logging; other types are stored either way.
+	 */
+	public function test_verbose_types_need_verbose_logging(): void {
+		$quiet = $this->logger();
+		foreach ( Logger::VERBOSE_TYPES as $type ) {
+			$this->assertFalse( $quiet->log( 'routine', $type ), "{$type} is skipped." );
+		}
+		$this->assertTrue( $quiet->log( 'kept', 'login-success' ) );
+		$this->assertSame( [ 'login-success' ], array_map( fn ( LogEntry $entry ) => $entry->type, $this->stored() ) );
+
+		$this->repository->clear();
+		$verbose = $this->logger( verbose: true );
+		foreach ( Logger::VERBOSE_TYPES as $type ) {
+			$this->assertTrue( $verbose->log( 'routine', $type ), "{$type} is stored." );
+		}
+		$this->assertSame( Logger::VERBOSE_TYPES, array_map( fn ( LogEntry $entry ) => $entry->type, $this->stored() ) );
+	}
+
+	/**
+	 * The verbose types are the routine events the plugin logs, by their current names.
+	 */
+	public function test_verbose_types(): void {
+		$this->assertSame( [ 'authentication-url-built', 'token-request', 'token-refresh', 'userinfo-request' ], Logger::VERBOSE_TYPES );
 	}
 }

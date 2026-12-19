@@ -1,0 +1,45 @@
+/* Navigation between the plugin's admin pages: a row of joined pills. */
+.openid-connect-generic--admin-nav {
+	display: flex;
+	flex-wrap: wrap;
+	margin: 12px 0 16px;
+}
+
+.openid-connect-generic--admin-nav a {
+	padding: 6px 18px;
+	border: 1px solid #c3c4c7;
+	background: #fff;
+	color: #2c3338;
+	font-weight: 500;
+	text-decoration: none;
+}
+
+.openid-connect-generic--admin-nav a + a {
+	margin-left: -1px;
+}
+
+.openid-connect-generic--admin-nav a:first-child {
+	border-radius: 999px 0 0 999px;
+}
+
+.openid-connect-generic--admin-nav a:last-child {
+	border-radius: 0 999px 999px 0;
+}
+
+.openid-connect-generic--admin-nav a:hover {
+	background: #f6f7f7;
+	color: var(--wp-admin-theme-color, #2271b1);
+}
+
+.openid-connect-generic--admin-nav a:focus {
+	position: relative;
+	outline: none;
+	box-shadow: 0 0 0 2px var(--wp-admin-theme-color, #2271b1);
+}
+
+.openid-connect-generic--admin-nav a.current {
+	position: relative;
+	border-color: var(--wp-admin-theme-color, #2271b1);
+	background: var(--wp-admin-theme-color, #2271b1);
+	color: #fff;
+}

@@ -120,4 +120,54 @@ class LegacyLogMigrationTest extends WP_UnitTestCase {
 		$this->assertNull( get_option( LegacyLogMigration::LEGACY_OPTION, null ) );
 		$this->assertSame( 0, $this->repository->count( new LogQuery() ) );
 	}
+
+	/**
+	 * Entries move under the type names used since 3.13.0; the type that covered three user events is split by its message, and entries that only recorded an action firing are dropped.
+	 */
+	public function test_migration_renames_old_types(): void {
+		$legacy = [];
+		foreach ( LegacyLogMigration::RENAMED_TYPES as $old => $new ) {
+			$legacy[] = [
+				'type' => $old,
+				'time' => 1600000000,
+				'data' => $old,
+			];
+		}
+		$legacy[] = [
+			'type' => 'OpenID_Connect_Generic_Client_Wrapper::create_new_user',
+			'time' => 1600000000,
+			'data' => 'New user created: someone (3)',
+		];
+		$legacy[] = [
+			'type' => 'OpenID_Connect_Generic_Client_Wrapper::create_new_user',
+			'time' => 1600000000,
+			'data' => 'Existing user updated: someone (3)',
+		];
+		$legacy[] = [
+			'type' => 'OpenID_Connect_Generic_Client_Wrapper::create_new_user',
+			'time' => 1600000000,
+			'data' => 'Existing user (3) not linked: its stored value differs from the claim.',
+		];
+		$legacy[] = [
+			'type' => 'do_action',
+			'time' => 1600000000,
+			'data' => 'openid-connect-generic-user-logged-in',
+		];
+		$legacy[] = [
+			'type' => 'invalid_grant',
+			'time' => 1600000000,
+			'data' => 'kept as the provider named it',
+		];
+		update_option( LegacyLogMigration::LEGACY_OPTION, $legacy, false );
+
+		$moved = ( new LegacyLogMigration() )->run( $this->repository );
+
+		$types = array_map( fn ( LogEntry $entry ) => $entry->type, $this->repository->find( new LogQuery( newestFirst: false ) ) );
+		$this->assertSame( count( $legacy ) - 1, $moved );
+		$this->assertSame(
+			array_merge( array_values( LegacyLogMigration::RENAMED_TYPES ), [ 'user-created', 'user-updated', 'user-link-mismatch', 'invalid_grant' ] ),
+			$types
+		);
+		$this->assertNull( get_option( LegacyLogMigration::LEGACY_OPTION, null ) );
+	}
 }
