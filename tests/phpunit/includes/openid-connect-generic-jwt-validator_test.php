@@ -5,9 +5,9 @@
  * @package OpenID_Connect_Generic
  */
 
-use OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK;
-use OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT;
-use OpenIDConnectGeneric\Vendor\Firebase\JWT\Key;
+use OpenIdConnectGeneric\Vendor\Firebase\JWT\JWK;
+use OpenIdConnectGeneric\Vendor\Firebase\JWT\JWT;
+use OpenIdConnectGeneric\Vendor\Firebase\JWT\Key;
 
 /**
  * Class OpenID_Connect_Generic_JWT_Validator_Test

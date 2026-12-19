@@ -11,7 +11,7 @@
 class OpenID_Connect_Generic_Autoload_Test extends WP_UnitTestCase {
 
 	/**
-	 * Classes in the OpenIDConnectGeneric namespace load from the plugin's src directory.
+	 * Classes in the OpenIdConnectGeneric namespace load from the plugin's src directory.
 	 *
 	 * @group AutoloadTests
 	 */
@@ -22,8 +22,8 @@ class OpenID_Connect_Generic_Autoload_Test extends WP_UnitTestCase {
 		$mapped = array();
 		foreach ( \Composer\Autoload\ClassLoader::getRegisteredLoaders() as $loader ) {
 			$prefixes = $loader->getPrefixesPsr4();
-			if ( isset( $prefixes['OpenIDConnectGeneric\\'] ) ) {
-				$mapped = array_merge( $mapped, array_map( 'realpath', $prefixes['OpenIDConnectGeneric\\'] ) );
+			if ( isset( $prefixes['OpenIdConnectGeneric\\'] ) ) {
+				$mapped = array_merge( $mapped, array_map( 'realpath', $prefixes['OpenIdConnectGeneric\\'] ) );
 			}
 		}
 
@@ -59,9 +59,9 @@ class OpenID_Connect_Generic_Autoload_Test extends WP_UnitTestCase {
 	 * @group AutoloadTests
 	 */
 	public function test_php_jwt_loads_under_prefixed_names() {
-		$this->assertTrue( class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\JWT::class ) );
-		$this->assertTrue( class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\JWK::class ) );
-		$this->assertTrue( class_exists( \OpenIDConnectGeneric\Vendor\Firebase\JWT\Key::class ) );
+		$this->assertTrue( class_exists( \OpenIdConnectGeneric\Vendor\Firebase\JWT\JWT::class ) );
+		$this->assertTrue( class_exists( \OpenIdConnectGeneric\Vendor\Firebase\JWT\JWK::class ) );
+		$this->assertTrue( class_exists( \OpenIdConnectGeneric\Vendor\Firebase\JWT\Key::class ) );
 	}
 
 	/**
@@ -81,7 +81,7 @@ class OpenID_Connect_Generic_Autoload_Test extends WP_UnitTestCase {
 
 		$imported = array();
 		foreach ( $files as $file ) {
-			preg_match_all( '/^use\s+(OpenIDConnectGeneric\\\\Vendor\\\\[A-Za-z0-9_\\\\]+);/m', file_get_contents( $file ), $matches );
+			preg_match_all( '/^use\s+(OpenIdConnectGeneric\\\\Vendor\\\\[A-Za-z0-9_\\\\]+);/m', file_get_contents( $file ), $matches );
 			$imported = array_merge( $imported, $matches[1] );
 		}
 

@@ -74,7 +74,7 @@
       "includes/openid-connect-generic-settings-page.php"
     ],
     "psr-4": {
-      "OpenIDConnectGeneric\\": "src/"
+      "OpenIdConnectGeneric\\": "src/"
     }
   },
   "scripts": {
@@ -115,8 +115,8 @@
     "phpcodesniffer-search-depth": 5,
     "strauss": {
       "target_directory": "vendor-prefixed",
-      "namespace_prefix": "OpenIDConnectGeneric\\Vendor\\",
-      "classmap_prefix": "OpenIDConnectGeneric_Vendor_",
+      "namespace_prefix": "OpenIdConnectGeneric\\Vendor\\",
+      "classmap_prefix": "OpenIdConnectGeneric_Vendor_",
       "constant_prefix": "OIDCG_VENDOR_",
       "packages": [
         "firebase/php-jwt"
