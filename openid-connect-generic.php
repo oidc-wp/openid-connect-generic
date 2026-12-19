@@ -80,10 +80,14 @@ Notes
 
   Options
   - openid_connect_generic_settings                - plugin settings
-  - openid-connect-generic-logs                    - plugin log, when logging is enabled
+  - openid-connect-generic-log-schema              - the log table's schema version on this site
+  - openid-connect-generic-logs                    - logs from before 3.13.0, moved into the log table and deleted on the next request
   - openid-connect-generic-plugin-version          - plugin version, used for upgrades
   - openid-connect-generic-notice-link-unverified  - shows the notice about the Link Users Without Verified Email setting
   - openid-connect-generic-notice-redirect-uri     - the redirect URI used before 3.12.0, for the notice about its change
+
+  Tables
+  - {$wpdb->prefix}openid_connect_generic_logs    - plugin log, when logging is enabled
 
   Transients
   - openid-connect-generic-state--<state>          - generated login states
@@ -822,6 +826,7 @@ class OpenID_Connect_Generic {
 				new \OpenIdConnectGeneric\View\ViewServiceProvider(),
 				new \OpenIdConnectGeneric\Login\LoginServiceProvider(),
 				new \OpenIdConnectGeneric\PrivateSite\PrivateSiteServiceProvider(),
+				new \OpenIdConnectGeneric\Logging\LoggingServiceProvider(),
 			)
 		);
 		$plugin->boot();
