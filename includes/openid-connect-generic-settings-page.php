@@ -655,7 +655,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			'enforce_privacy'   => array(
 				'title'       => __( 'Enforce Privacy', 'daggerhart-openid-connect-generic' ),
 				'label'       => __( 'Only show the site to logged in users', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'This is a simple privacy feature. It doesn\'t protect uploaded files, WPGraphQL, or features other plugins offer to visitors who aren\'t logged in, such as forms. Sites that need more protection should use a dedicated plugin. For visitors who aren\'t logged in:', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'This is a simple privacy feature. It doesn\'t protect uploaded files, WPGraphQL, or features other plugins offer to visitors who aren\'t logged in, such as forms. Sites that need more protection (or less) should use a dedicated plugin instead of this feature. For visitors who aren\'t logged in:', 'daggerhart-openid-connect-generic' ),
 				'list'        => array(
 					__( 'Pages and feeds send them to log in first.', 'daggerhart-openid-connect-generic' ),
 					__( 'The REST API refuses their requests.', 'daggerhart-openid-connect-generic' ),
