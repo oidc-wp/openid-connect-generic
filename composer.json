@@ -91,7 +91,7 @@
     ],
     "phpcs": "vendor/bin/phpcs",
     "phpcbf": "vendor/bin/phpcbf",
-    "phpstan": "vendor/bin/phpstan --memory-limit=1024M",
+    "phpstan": "vendor/bin/phpstan --memory-limit=2G",
     "phpunit": "vendor/bin/phpunit",
     "coverage": "@phpunit --coverage-text",
     "lint": "@phpcs --report=full",
