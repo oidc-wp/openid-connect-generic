@@ -421,7 +421,7 @@ class OpenID_Connect_Generic_Login_Preview_Test extends WP_UnitTestCase {
 	public function test_plugin_skips_upgrade_during_preview() {
 		$this->log_in( 'administrator' );
 		update_option( 'openid-connect-generic-plugin-version', '3.0.0' );
-		$logger = new OpenID_Connect_Generic_Option_Logger();
+		$logger = new OpenID_Connect_Generic_Option_Logger( null, null, null, true );
 
 		// The constructor replaces the plugin instance, so put the running one back afterwards.
 		$previous = OpenID_Connect_Generic::instance();

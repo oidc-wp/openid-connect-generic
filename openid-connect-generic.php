@@ -793,7 +793,7 @@ class OpenID_Connect_Generic {
 			)
 		);
 
-		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', $settings->enable_logging, $settings->log_limit );
+		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', $settings->enable_logging, $settings->log_limit, true );
 
 		$plugin = new static( $settings, $logger );
 

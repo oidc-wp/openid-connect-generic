@@ -1526,7 +1526,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		return new OpenID_Connect_Generic_Client_Wrapper(
 			$client,
 			new OpenID_Connect_Generic_Option_Settings( array( 'backchannel_logout' => 1 ) ),
-			new OpenID_Connect_Generic_Option_Logger( 'error', false, 10 )
+			new OpenID_Connect_Generic_Option_Logger( 'error', false, 10, true )
 		);
 	}
 

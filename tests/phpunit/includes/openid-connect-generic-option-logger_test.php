@@ -24,6 +24,9 @@ class OpenID_Connect_Generic_Option_Logger_Test extends WP_UnitTestCase {
 
 		parent::setUp();
 
+		// Building the logger outside the plugin is deprecated; this suite does it on purpose.
+		$this->setExpectedDeprecated( 'OpenID_Connect_Generic_Option_Logger' );
+
 		// Initialize a logger instance with some testable defaults.
 		$this->logger = new OpenID_Connect_Generic_Option_Logger( null, true, 2 );
 
@@ -97,6 +100,7 @@ class OpenID_Connect_Generic_Option_Logger_Test extends WP_UnitTestCase {
 	 */
 	public function test_plugin_logger_get_option_name() {
 
+		$this->setExpectedDeprecated( 'OpenID_Connect_Generic_Option_Logger::get_option_name' );
 		$expected_option_name = 'openid-connect-generic-logs';
 		$this->assertEquals( $expected_option_name, $this->logger->get_option_name(), 'OpenID_Connect_Generic_Option_Logger has a correct OPTION_NAME.' );
 

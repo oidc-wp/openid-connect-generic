@@ -14,7 +14,9 @@ defined( 'ABSPATH' ) || exit;
 /**
  * OpenID_Connect_Generic_Option_Logger class.
  *
- * Simple class for logging messages to the options table.
+ * Records log messages, now in the plugin's log table, through the src/ logger.
+ *
+ * @deprecated 3.13.0 Removed in 4.0.0. The plugin's own logger stays available to its classes; code that builds its own logger should stop doing so.
  *
  * @package  OpenID_Connect_Generic
  * @category Logging
@@ -23,6 +25,8 @@ class OpenID_Connect_Generic_Option_Logger {
 
 	/**
 	 * Thw WordPress option name/key.
+	 *
+	 * @deprecated 3.13.0 Removed in 4.0.0. Logs are kept in a database table; this option only holds logs not yet moved into it.
 	 *
 	 * @var string
 	 */
@@ -50,7 +54,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	protected $logging_enabled = true;
 
 	/**
-	 * Internal cache of logs.
+	 * No longer used: logs are read from the log table each time.
 	 *
 	 * @var array
 	 */
@@ -62,8 +66,12 @@ class OpenID_Connect_Generic_Option_Logger {
 	 * @param string|null    $default_message_type The log message type.
 	 * @param bool|TRUE|null $logging_enabled      Whether logging is enabled.
 	 * @param int|null       $log_limit            The log entry limit.
+	 * @param bool           $plugin_internal      Whether the plugin itself builds the logger, which raises no deprecation notice.
 	 */
-	public function __construct( $default_message_type = null, $logging_enabled = null, $log_limit = null ) {
+	public function __construct( $default_message_type = null, $logging_enabled = null, $log_limit = null, $plugin_internal = false ) {
+		if ( ! $plugin_internal ) {
+			_deprecated_class( __CLASS__, '3.13.0' );
+		}
 		if ( ! is_null( $default_message_type ) ) {
 			$this->default_message_type = $default_message_type;
 		}
@@ -88,14 +96,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	 * @return bool
 	 */
 	public function log( $data, $type = null, $processing_time = null, $time = null, $user_ID = null, $request_uri = null ) {
-		if ( boolval( $this->logging_enabled ) ) {
-			$logs = $this->get_logs();
-			$logs[] = $this->make_message( $data, $type, $processing_time, $time, $user_ID, $request_uri );
-			$logs = $this->upkeep_logs( $logs );
-			return $this->save_logs( $logs );
-		}
-
-		return false;
+		return $this->get_logger()->log( $data, ...$this->normalize_arguments( $type, $processing_time, $time, $user_ID, $request_uri ) );
 	}
 
 	/**
@@ -104,21 +105,29 @@ class OpenID_Connect_Generic_Option_Logger {
 	 * @return array
 	 */
 	public function get_logs() {
-		if ( empty( $this->logs ) ) {
-			$this->logs = get_option( $this->get_option_name(), array() );
+		if ( $this->log_limit <= 0 ) {
+			return array();
 		}
 
-		// Call the upkeep_logs function to give the appearance that logs have been reduced to the $this->log_limit.
-		// The logs are actually limited during a logging action but the logger isn't available during a simple settings update.
-		return $this->upkeep_logs( $this->logs );
+		$entries = $this->get_repository()->find( new \OpenIdConnectGeneric\Logging\LogQuery( null, null, null, 1, $this->log_limit ) );
+
+		return array_map(
+			function ( $entry ) {
+				return $entry->toLegacyArray();
+			},
+			array_reverse( $entries )
+		);
 	}
 
 	/**
 	 * Get the name of the option where this log is stored.
 	 *
+	 * @deprecated 3.13.0 Removed in 4.0.0. Logs are kept in a database table.
+	 *
 	 * @return string
 	 */
 	public function get_option_name() {
+		_deprecated_function( __METHOD__, '3.13.0' );
 		return self::OPTION_NAME;
 	}
 
@@ -135,37 +144,7 @@ class OpenID_Connect_Generic_Option_Logger {
 	 * @return array
 	 */
 	protected function make_message( $data, $type, $processing_time, $time, $user_ID, $request_uri ) {
-		// Determine the type of message.
-		if ( empty( $type ) ) {
-			$type = $this->default_message_type;
-
-			if ( is_array( $data ) && isset( $data['type'] ) ) {
-				$type = $data['type'];
-				unset( $data['type'] );
-			}
-
-			if ( is_wp_error( $data ) ) {
-				$type = $data->get_error_code();
-				$data = $data->get_error_message( $type );
-			}
-		}
-
-		if ( empty( $request_uri ) ) {
-			$request_uri = ( ! empty( $_SERVER['REQUEST_URI'] ) ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : 'Unknown';
-			$request_uri = preg_replace( '/code=([^&]+)/i', 'code=', $request_uri );
-		}
-
-		// Construct the message.
-		$message = array(
-			'type'            => $type,
-			'time'            => ! empty( $time ) ? $time : time(),
-			'user_ID'         => ! is_null( $user_ID ) ? $user_ID : get_current_user_id(),
-			'uri'             => $request_uri,
-			'data'            => $data,
-			'processing_time' => $processing_time,
-		);
-
-		return $message;
+		return $this->get_logger()->entry( $data, ...$this->normalize_arguments( $type, $processing_time, $time, $user_ID, $request_uri ) )->toLegacyArray();
 	}
 
 	/**
@@ -189,16 +168,22 @@ class OpenID_Connect_Generic_Option_Logger {
 	}
 
 	/**
-	 * Save the log messages.
+	 * Replace the stored log messages with these.
 	 *
 	 * @param array $logs The array of log messages.
 	 *
 	 * @return bool
 	 */
 	protected function save_logs( $logs ) {
-		// Save the logs.
-		$this->logs = $logs;
-		return update_option( $this->get_option_name(), $logs, false );
+		$repository = $this->get_repository();
+		$repository->clear();
+
+		$saved = true;
+		foreach ( is_array( $logs ) ? $logs : array() as $log ) {
+			$saved = $repository->insert( $this->get_logger()->entry( $log['data'] ?? '', ...$this->normalize_arguments( $log['type'] ?? null, $log['processing_time'] ?? null, $log['time'] ?? null, $log['user_ID'] ?? null, $log['uri'] ?? null ) ) ) && $saved;
+		}
+
+		return $saved;
 	}
 
 	/**
@@ -207,7 +192,57 @@ class OpenID_Connect_Generic_Option_Logger {
 	 * @return void
 	 */
 	public function clear_logs() {
-		$this->save_logs( array() );
+		$this->get_repository()->clear();
+	}
+
+	/**
+	 * The src/ logger, built with this logger's own settings, so loggers built with their own arguments keep them.
+	 *
+	 * @return \OpenIdConnectGeneric\Logging\Logger
+	 */
+	private function get_logger() {
+		return new \OpenIdConnectGeneric\Logging\Logger(
+			$this->get_repository(),
+			new \OpenIdConnectGeneric\Logging\LoggingSettings(
+				new \OpenIdConnectGeneric\Settings\ArraySettingsReader(
+					array(
+						'enable_logging' => $this->logging_enabled,
+						'log_limit'      => $this->log_limit,
+					)
+				)
+			),
+			(string) $this->default_message_type
+		);
+	}
+
+	/**
+	 * The plugin's log storage, from the container on first use, because the plugin builds its logger before the container exists.
+	 *
+	 * @return \OpenIdConnectGeneric\Logging\LogRepository
+	 */
+	private function get_repository() {
+		return OpenID_Connect_Generic::container()->get( \OpenIdConnectGeneric\Logging\LogRepository::class );
+	}
+
+	/**
+	 * Give the src/ logger the types it takes from the loosely typed arguments this class has always accepted.
+	 *
+	 * @param mixed $type            The log message type.
+	 * @param mixed $processing_time The event processing time.
+	 * @param mixed $time            The log message timestamp.
+	 * @param mixed $user_ID         The WordPress user ID.
+	 * @param mixed $request_uri     The related HTTP request URI.
+	 *
+	 * @return array{0: string|null, 1: float|null, 2: int|null, 3: int|null, 4: string|null}
+	 */
+	private function normalize_arguments( $type, $processing_time, $time, $user_ID, $request_uri ) {
+		return array(
+			( ! empty( $type ) && is_scalar( $type ) ) ? (string) $type : null,
+			is_numeric( $processing_time ) ? (float) $processing_time : null,
+			is_numeric( $time ) ? (int) $time : null,
+			is_null( $user_ID ) ? null : intval( $user_ID ),
+			( ! empty( $request_uri ) && is_scalar( $request_uri ) ) ? (string) $request_uri : null,
+		);
 	}
 
 	/**

@@ -52,7 +52,7 @@ class SettingsServiceProviderTest extends WP_UnitTestCase {
 		try {
 			$plugin = new OpenID_Connect_Generic(
 				new OpenID_Connect_Generic_Option_Settings( [ 'example_text' => 'original' ] ),
-				new OpenID_Connect_Generic_Option_Logger()
+				new OpenID_Connect_Generic_Option_Logger( null, null, null, true )
 			);
 			$reader = OpenID_Connect_Generic::container()->get( SettingsReaderInterface::class );
 
