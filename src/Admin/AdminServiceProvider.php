@@ -37,7 +37,7 @@ final class AdminServiceProvider implements ServiceProviderInterface {
 	 * @param Container $container The plugin's container.
 	 */
 	public function register( Container $container ): void {
-		$container->set( PageNav::class, fn ( Container $c ) => new PageNav( $c->get( Renderer::class ) ) );
+		$container->set( PageNav::class, fn ( Container $c ) => new PageNav( $c->get( Renderer::class ), $c->get( PluginLocation::class ), $this->version ) );
 		$container->set(
 			LogsPage::class,
 			fn ( Container $c ) => new LogsPage(

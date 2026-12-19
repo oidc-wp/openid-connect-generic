@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace OpenIdConnectGeneric\Admin;
 
+use OpenIdConnectGeneric\PluginLocation;
 use OpenIdConnectGeneric\View\Renderer;
 
 /**
@@ -28,9 +29,20 @@ final class PageNav {
 	/**
 	 * Set up the navigation.
 	 *
-	 * @param Renderer $renderer Renders the navigation's template.
+	 * @param Renderer       $renderer Renders the navigation's template.
+	 * @param PluginLocation $location Where the navigation's stylesheet is.
+	 * @param string         $version  The plugin version, so browsers fetch the stylesheet again after an update.
 	 */
-	public function __construct( private Renderer $renderer ) {
+	public function __construct( private Renderer $renderer, private PluginLocation $location, private string $version ) {
+	}
+
+	/**
+	 * Load the navigation's stylesheet on a page that shows it.
+	 */
+	public function enqueueStyle(): void {
+		$handle = 'daggerhart-openid-connect-generic-admin-nav';
+		wp_register_style( $handle, $this->location->url( 'assets/css/admin-nav.css' ), [], $this->version );
+		wp_enqueue_style( $handle );
 	}
 
 	/**

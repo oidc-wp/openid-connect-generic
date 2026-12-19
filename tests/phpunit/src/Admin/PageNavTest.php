@@ -39,12 +39,22 @@ class PageNavTest extends WP_UnitTestCase {
 		$logs = esc_url( LogsPage::url() );
 
 		$output = $this->display( 'settings' );
-		$this->assertStringContainsString( '<a href="' . $settings . '" class="current" aria-current="page">Settings</a> |', $output );
-		$this->assertStringContainsString( '<a href="' . $logs . '">Logs</a></li>', $output );
+		$this->assertStringContainsString( '<a href="' . $settings . '" class="current" aria-current="page">Settings</a>', $output );
+		$this->assertStringContainsString( '<a href="' . $logs . '">Logs</a>', $output );
 
 		$output = $this->display( 'logs' );
-		$this->assertStringContainsString( '<a href="' . $settings . '">Settings</a> |', $output );
-		$this->assertStringContainsString( '<a href="' . $logs . '" class="current" aria-current="page">Logs</a></li>', $output );
+		$this->assertStringContainsString( '<a href="' . $settings . '">Settings</a>', $output );
+		$this->assertStringContainsString( '<a href="' . $logs . '" class="current" aria-current="page">Logs</a>', $output );
+	}
+
+	/**
+	 * The navigation's stylesheet is enqueued on request and ships with the plugin.
+	 */
+	public function test_enqueue_style(): void {
+		OpenID_Connect_Generic::container()->get( PageNav::class )->enqueueStyle();
+
+		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
+		$this->assertFileExists( dirname( __DIR__, 4 ) . '/assets/css/admin-nav.css' );
 	}
 
 	/**

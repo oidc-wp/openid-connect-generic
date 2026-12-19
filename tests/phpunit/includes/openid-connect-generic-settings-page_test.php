@@ -723,10 +723,11 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$output = $this->render_settings_page( $this->create_settings_page( array( 'enable_logging' => 1 ) ) );
 		$logs_url = esc_url( \OpenIdConnectGeneric\Admin\LogsPage::url() );
 
-		$this->assertStringContainsString( '<a href="' . $logs_url . '">View the logs</a>', $this->get_tab_panel( $output, 'logs' ) );
+		$this->assertStringContainsString( '<a class="button" href="' . $logs_url . '">View Logs</a>', $this->get_tab_panel( $output, 'logs' ) );
 		$this->assertStringContainsString( 'class="current" aria-current="page">Settings</a>', $output );
 		$this->assertStringContainsString( '<a href="' . $logs_url . '">Logs</a>', $output );
 		$this->assertStringNotContainsString( 'logger-table', $output );
+		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
 	}
 
 	/**

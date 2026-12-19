@@ -141,6 +141,7 @@ final class LogsPage {
 			]
 		);
 
+		$this->nav->enqueueStyle();
 		$handle = 'daggerhart-openid-connect-generic-admin-logs';
 		wp_register_style( $handle, $this->location->url( 'assets/css/admin-logs.css' ), [], $this->version );
 		wp_enqueue_style( $handle );

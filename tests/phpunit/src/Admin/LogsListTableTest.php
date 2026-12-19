@@ -146,51 +146,52 @@ class LogsListTableTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Text columns are escaped, and the URI isn't a link.
+	 * The type is escaped.
 	 */
-	public function test_text_columns_are_escaped(): void {
-		$table = $this->table();
-		$entry = new LogEntry( '<b>type</b>', 0, 0, '/callback?code=<x>', '' );
-
-		$this->assertSame( '&lt;b&gt;type&lt;/b&gt;', $table->column_type( $entry ) );
-		$this->assertSame( '<code>/callback?code=&lt;x&gt;</code>', $table->column_uri( $entry ) );
+	public function test_type_column_is_escaped(): void {
+		$this->assertSame( '&lt;b&gt;type&lt;/b&gt;', $this->table()->column_type( new LogEntry( '<b>type</b>', 0, 0, '/', '' ) ) );
 	}
 
 	/**
-	 * The date is shown in the site's timezone.
+	 * The log time is short, in the site's timezone, with the full date and time on hover.
 	 */
-	public function test_date_uses_site_timezone(): void {
+	public function test_log_time_column(): void {
 		update_option( 'timezone_string', 'Europe/Berlin' );
-		update_option( 'date_format', 'Y-m-d' );
-		update_option( 'time_format', 'H:i' );
 
-		$this->assertSame( '2023-11-14 23:13', $this->table()->column_date( new LogEntry( 'x', 1700000000, 0, '/', '' ) ) );
+		$this->assertSame(
+			'<time datetime="2023-11-14T22:13:20+00:00" title="Tuesday, November 14, 2023 23:13:20 CET">2023-11-14 23:13</time>',
+			$this->table()->column_log_time( new LogEntry( 'x', 1700000000, 0, '/', '' ) )
+		);
 	}
 
 	/**
-	 * The response time shows seconds when measured and a dash when not.
+	 * The details start with the labelled URI, as text, and the response time when measured, then the data collapsed behind a summary, all escaped.
 	 */
-	public function test_processing_time_column(): void {
-		$table = $this->table();
-
-		$this->assertSame( '0.25 sec', $table->column_processing_time( new LogEntry( 'x', 0, 0, '/', '', 0.25 ) ) );
-		$this->assertSame( '&mdash;', $table->column_processing_time( new LogEntry( 'x', 0, 0, '/', '' ) ) );
-	}
-
-	/**
-	 * The data is collapsed behind a short summary, and both are escaped.
-	 */
-	public function test_data_column(): void {
+	public function test_details_column(): void {
 		$table = $this->table();
 
 		$this->assertSame(
-			'<details class="openid-connect-generic--log-data"><summary>&lt;script&gt;x&lt;/script&gt;</summary><pre>&lt;script&gt;x&lt;/script&gt;</pre></details>',
-			$table->column_data( new LogEntry( 'x', 0, 0, '/', '<script>x</script>' ) )
+			'<div class="openid-connect-generic--log-uri"><strong>URI:</strong> <code>/callback?code=&lt;x&gt;</code></div>'
+			. '<div class="openid-connect-generic--log-response-time"><strong>Response time:</strong> 0.250 sec</div>'
+			. '<details class="openid-connect-generic--log-data"><summary>&lt;script&gt;x&lt;/script&gt;</summary><pre>&lt;script&gt;x&lt;/script&gt;</pre></details>',
+			$table->column_details( new LogEntry( 'x', 0, 0, '/callback?code=<x>', '<script>x</script>', 0.25 ) )
 		);
 
-		$cell = $table->column_data( new LogEntry( 'x', 0, 0, '/', [ 'claim' => str_repeat( 'a', 100 ) ] ) );
+		$cell = $table->column_details( new LogEntry( 'x', 0, 0, '/', [ 'claim' => str_repeat( 'a', 100 ) ] ) );
+		$this->assertStringNotContainsString( 'Response time', $cell, 'No response time when it wasn\'t measured.' );
 		$this->assertMatchesRegularExpression( '#<summary>Array \( \[claim\] =&gt; a+…</summary>#u', $cell );
-		$this->assertStringContainsString( "[claim] =&gt; " . str_repeat( 'a', 100 ), $cell );
+		$this->assertStringContainsString( '[claim] =&gt; ' . str_repeat( 'a', 100 ), $cell );
+	}
+
+	/**
+	 * The table has four columns, the log time first, so it stays the visible one on small screens.
+	 */
+	public function test_columns(): void {
+		$table = $this->table();
+		$table->prepare_items();
+
+		$this->assertSame( [ 'log_time', 'type', 'user', 'details' ], array_keys( $table->get_columns() ) );
+		$this->assertSame( 'log_time', $table->get_column_info()[3] );
 	}
 
 	/**

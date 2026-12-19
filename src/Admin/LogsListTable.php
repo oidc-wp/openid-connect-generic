@@ -85,7 +85,7 @@ final class LogsListTable extends \WP_List_Table {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$query = self::queryFromRequest( wp_unslash( $_GET ), $this->perPage );
 
-		$this->_column_headers = [ $this->get_columns(), [], [], 'date' ];
+		$this->_column_headers = [ $this->get_columns(), [], [], 'log_time' ];
 		$this->items = $this->repository->find( $query );
 		$this->set_pagination_args(
 			[
@@ -96,18 +96,16 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
-	 * The table's columns.
+	 * The table's columns, few and narrow, so the details column has room for the logged data.
 	 *
 	 * @return array<string, string>
 	 */
 	public function get_columns(): array {
 		return [
-			'date'            => __( 'Date', 'daggerhart-openid-connect-generic' ),
-			'type'            => __( 'Type', 'daggerhart-openid-connect-generic' ),
-			'user'            => __( 'User', 'daggerhart-openid-connect-generic' ),
-			'uri'             => __( 'URI', 'daggerhart-openid-connect-generic' ),
-			'processing_time' => __( 'Response Time', 'daggerhart-openid-connect-generic' ),
-			'data'            => __( 'Data', 'daggerhart-openid-connect-generic' ),
+			'log_time' => __( 'Log Time', 'daggerhart-openid-connect-generic' ),
+			'type'     => __( 'Type', 'daggerhart-openid-connect-generic' ),
+			'user'     => __( 'User', 'daggerhart-openid-connect-generic' ),
+			'details'  => __( 'Details', 'daggerhart-openid-connect-generic' ),
 		];
 	}
 
@@ -119,14 +117,22 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
-	 * When the entry was logged, in the site's timezone.
+	 * When the entry was logged, short in the site's timezone, with the full date and time on hover.
 	 *
 	 * @param LogEntry $item The entry.
 	 */
-	public function column_date( LogEntry $item ): string {
-		$date = wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $item->time );
+	public function column_log_time( LogEntry $item ): string {
+		/* translators: Short date and time format for log entries, see https://www.php.net/manual/datetime.format.php */
+		$short = wp_date( __( 'Y-m-d H:i', 'daggerhart-openid-connect-generic' ), $item->time );
+		/* translators: Full date and time format for log entries, shown on hover, see https://www.php.net/manual/datetime.format.php */
+		$full = wp_date( __( 'l, F j, Y H:i:s T', 'daggerhart-openid-connect-generic' ), $item->time );
 
-		return esc_html( is_string( $date ) ? $date : '' );
+		return sprintf(
+			'<time datetime="%s" title="%s">%s</time>',
+			esc_attr( gmdate( 'c', $item->time ) ),
+			esc_attr( is_string( $full ) ? $full : '' ),
+			esc_html( is_string( $short ) ? $short : '' )
+		);
 	}
 
 	/**
@@ -163,40 +169,33 @@ final class LogsListTable extends \WP_List_Table {
 	}
 
 	/**
-	 * The request the entry was logged in, as text: callback URLs aren't safe to follow again.
+	 * The request the entry was logged in and how long it took, labelled, then the logged data collapsed behind a one-line summary so rows stay short.
+	 *
+	 * The URI is text, not a link: callback URLs aren't safe to follow again.
 	 *
 	 * @param LogEntry $item The entry.
 	 */
-	public function column_uri( LogEntry $item ): string {
-		return sprintf( '<code>%s</code>', esc_html( $item->uri ) );
-	}
-
-	/**
-	 * How long the logged request took, when it was measured.
-	 *
-	 * @param LogEntry $item The entry.
-	 */
-	public function column_processing_time( LogEntry $item ): string {
-		if ( $item->processingTime === null ) {
-			return '&mdash;';
+	public function column_details( LogEntry $item ): string {
+		$lines = sprintf(
+			'<div class="openid-connect-generic--log-uri"><strong>%s</strong> <code>%s</code></div>',
+			esc_html__( 'URI:', 'daggerhart-openid-connect-generic' ),
+			esc_html( $item->uri )
+		);
+		if ( $item->processingTime !== null ) {
+			$lines .= sprintf(
+				'<div class="openid-connect-generic--log-response-time"><strong>%s</strong> %s</div>',
+				esc_html__( 'Response time:', 'daggerhart-openid-connect-generic' ),
+				/* translators: %s: a number of seconds. */
+				esc_html( sprintf( __( '%s sec', 'daggerhart-openid-connect-generic' ), number_format_i18n( $item->processingTime, 3 ) ) )
+			);
 		}
 
-		/* translators: %s: a number of seconds. */
-		return esc_html( sprintf( __( '%s sec', 'daggerhart-openid-connect-generic' ), (string) $item->processingTime ) );
-	}
-
-	/**
-	 * The logged data, collapsed behind a one-line summary so rows stay short.
-	 *
-	 * @param LogEntry $item The entry.
-	 */
-	public function column_data( LogEntry $item ): string {
 		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_print_r -- Shows the data as the settings page always did.
 		$printed = is_string( $item->data ) ? $item->data : print_r( $item->data, true );
 		$oneLine = trim( (string) preg_replace( '/\s+/u', ' ', $printed ) );
 		$summary = mb_strlen( $oneLine ) > 80 ? mb_substr( $oneLine, 0, 80 ) . '…' : $oneLine;
 
-		return sprintf(
+		return $lines . sprintf(
 			'<details class="openid-connect-generic--log-data"><summary>%s</summary><pre>%s</pre></details>',
 			esc_html( $summary ),
 			esc_html( $printed )

@@ -15,11 +15,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * @var array{items: list<array{label: string, url: string, current: bool}>} $context
  */
-$openid_connect_generic_last = count( $context['items'] ) - 1;
 ?>
-<ul class="subsubsub openid-connect-generic--admin-nav">
-	<?php foreach ( $context['items'] as $openid_connect_generic_index => $openid_connect_generic_item ) : ?>
-		<li><a href="<?php echo esc_url( $openid_connect_generic_item['url'] ); ?>"<?php if ( $openid_connect_generic_item['current'] ) : ?> class="current" aria-current="page"<?php endif; ?>><?php echo esc_html( $openid_connect_generic_item['label'] ); ?></a><?php if ( $openid_connect_generic_index < $openid_connect_generic_last ) : ?> |<?php endif; ?></li>
+<nav class="openid-connect-generic--admin-nav" aria-label="<?php esc_attr_e( 'OpenID Connect Client pages', 'daggerhart-openid-connect-generic' ); ?>">
+	<?php foreach ( $context['items'] as $openid_connect_generic_item ) : ?>
+		<a href="<?php echo esc_url( $openid_connect_generic_item['url'] ); ?>"<?php if ( $openid_connect_generic_item['current'] ) : ?> class="current" aria-current="page"<?php endif; ?>><?php echo esc_html( $openid_connect_generic_item['label'] ); ?></a>
 	<?php endforeach; ?>
-</ul>
-<br class="clear">
+</nav>

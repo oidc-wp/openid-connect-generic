@@ -181,7 +181,7 @@ class LogsPageTest extends WP_UnitTestCase {
 		$output = $this->display( $this->page() );
 
 		$this->assertStringContainsString( 'kept entry', $output );
-		$this->assertStringContainsString( 'class="subsubsub openid-connect-generic--admin-nav"', $output );
+		$this->assertStringContainsString( '<nav class="openid-connect-generic--admin-nav"', $output );
 		$this->assertStringContainsString( 'name="s"', $output );
 		$this->assertStringContainsString( 'name="log_type"', $output );
 		$this->assertStringContainsString( '<input type="hidden" name="page" value="' . LogsPage::SLUG . '">', $output );
@@ -256,6 +256,7 @@ class LogsPageTest extends WP_UnitTestCase {
 		$this->assertSame( 'OpenID Connect Client Logs', $GLOBALS['title'] );
 		$this->assertSame( LogsPage::PER_PAGE_OPTION, get_current_screen()->get_option( 'per_page', 'option' ) );
 		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-logs', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'daggerhart-openid-connect-generic-admin-nav', 'enqueued' ) );
 		$this->assertFileExists( dirname( __DIR__, 4 ) . '/assets/css/admin-logs.css' );
 	}
 

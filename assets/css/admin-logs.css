@@ -1,20 +1,30 @@
-/* Logs page: keep the data column wide and its printed values wrapping inside it. */
-.openid-connect-generic--logs .column-date {
-	width: 11em;
+/* Logs page: narrow columns for time, type and user, so the details column has the room. */
+.openid-connect-generic--logs .column-log_time {
+	width: 9.5em;
 }
 
-.openid-connect-generic--logs .column-type,
-.openid-connect-generic--logs .column-user,
-.openid-connect-generic--logs .column-processing_time {
+.openid-connect-generic--logs .column-log_time time {
+	cursor: help;
+	white-space: nowrap;
+}
+
+.openid-connect-generic--logs .column-type {
+	width: 14em;
+	overflow-wrap: anywhere;
+}
+
+.openid-connect-generic--logs .column-user {
 	width: 9em;
+	overflow-wrap: anywhere;
 }
 
-.openid-connect-generic--logs .column-uri code {
-	word-break: break-all;
+.openid-connect-generic--logs .column-details > div {
+	margin-bottom: 4px;
 }
 
-.openid-connect-generic--logs .column-data {
-	width: 40%;
+.openid-connect-generic--log-uri code {
+	padding: 0 3px;
+	overflow-wrap: anywhere;
 }
 
 .openid-connect-generic--log-data summary {

@@ -791,7 +791,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			),
 			'log_limit'         => array(
 				'title'       => __( 'Log Limit', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Number of items to keep in the log. These logs are stored as an option in the database, so space is limited.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'How many of the newest log entries to keep. Older entries are removed as new ones are added.', 'daggerhart-openid-connect-generic' ),
 				'type'        => 'number',
 			),
 		);
@@ -953,6 +953,8 @@ class OpenID_Connect_Generic_Settings_Page {
 
 		wp_enqueue_style( 'daggerhart-openid-connect-generic-admin-settings', plugin_dir_url( __DIR__ ) . 'assets/css/admin-settings.css', array(), OpenID_Connect_Generic::VERSION, 'all' );
 		wp_enqueue_script( 'daggerhart-openid-connect-generic-admin-settings', plugin_dir_url( __DIR__ ) . 'assets/js/admin-settings.js', array(), OpenID_Connect_Generic::VERSION, true );
+		$page_nav = OpenID_Connect_Generic::container()->get( \OpenIdConnectGeneric\Admin\PageNav::class );
+		$page_nav->enqueueStyle();
 
 		$tabs = $this->get_tabs();
 
@@ -960,7 +962,7 @@ class OpenID_Connect_Generic_Settings_Page {
 		<div class="wrap oidc-settings">
 			<h2><?php print esc_html( get_admin_page_title() ); ?></h2>
 			<?php
-			OpenID_Connect_Generic::container()->get( \OpenIdConnectGeneric\Admin\PageNav::class )->display( 'settings' );
+			$page_nav->display( 'settings' );
 
 			// WordPress prints its settings notices before this page runs, so print the import's own.
 			if ( $discovery_submitted ) {
@@ -1036,7 +1038,7 @@ class OpenID_Connect_Generic_Settings_Page {
 						if ( 'logs' === $tab_id ) {
 							?>
 							<p>
-								<a href="<?php print esc_url( \OpenIdConnectGeneric\Admin\LogsPage::url() ); ?>"><?php esc_html_e( 'View the logs', 'daggerhart-openid-connect-generic' ); ?></a>
+								<a class="button" href="<?php print esc_url( \OpenIdConnectGeneric\Admin\LogsPage::url() ); ?>"><?php esc_html_e( 'View Logs', 'daggerhart-openid-connect-generic' ); ?></a>
 							</p>
 							<?php
 						}
