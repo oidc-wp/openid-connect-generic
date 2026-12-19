@@ -36,9 +36,10 @@ final class Plugin {
 	/**
 	 * Set up the plugin with its service providers.
 	 *
-	 * @param ServiceProviderInterface[] $providers One provider per subsystem, run in this order.
+	 * @param string                     $pluginFile Absolute path of the main plugin file.
+	 * @param ServiceProviderInterface[] $providers  One provider per subsystem, run in this order.
 	 */
-	public function __construct( private array $providers ) {
+	public function __construct( private string $pluginFile, private array $providers ) {
 		$this->container = new Container();
 	}
 
@@ -52,6 +53,9 @@ final class Plugin {
 			throw new \LogicException( 'The plugin has already booted.' );
 		}
 		$this->booted = true;
+
+		// Registered first so every provider can locate the plugin's files.
+		$this->container->set( PluginLocation::class, fn () => new PluginLocation( $this->pluginFile ) );
 
 		foreach ( $this->providers as $provider ) {
 			$provider->register( $this->container );

@@ -15,12 +15,20 @@ use OpenID_Connect_Generic_Option_Settings;
 use OpenIdConnectGeneric\Container\Container;
 use OpenIdConnectGeneric\Container\ServiceProviderInterface;
 use OpenIdConnectGeneric\Plugin;
+use OpenIdConnectGeneric\PluginLocation;
 use WP_UnitTestCase;
 
 /**
  * Plugin bootstrap test case.
  */
 class PluginTest extends WP_UnitTestCase {
+
+	/**
+	 * A main plugin file for plugins built in these tests.
+	 *
+	 * @var string
+	 */
+	private const PLUGIN_FILE = '/var/www/plugins/example/example.php';
 
 	/**
 	 * Build a provider that records its calls in a shared log.
@@ -54,7 +62,7 @@ class PluginTest extends WP_UnitTestCase {
 	 */
 	public function test_boot_registers_all_then_boots_all_then_freezes(): void {
 		$log = [];
-		$plugin = new Plugin( [ $this->recordingProvider( 'a', $log ), $this->recordingProvider( 'b', $log ) ] );
+		$plugin = new Plugin( self::PLUGIN_FILE, [ $this->recordingProvider( 'a', $log ), $this->recordingProvider( 'b', $log ) ] );
 
 		$plugin->boot();
 
@@ -72,11 +80,49 @@ class PluginTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The plugin's location is registered before any provider registers, and points at the plugin file given.
+	 */
+	public function test_location_is_registered_before_providers(): void {
+		$seen = null;
+		$provider = new class( $seen ) implements ServiceProviderInterface {
+
+			/**
+			 * @param bool|null $seen Whether the location was registered when register() ran.
+			 */
+			public function __construct( private ?bool &$seen ) {
+			}
+
+			public function register( Container $container ): void {
+				$this->seen = $container->has( PluginLocation::class );
+			}
+
+			public function boot( Container $container ): void {
+			}
+		};
+		$plugin = new Plugin( self::PLUGIN_FILE, [ $provider ] );
+
+		$plugin->boot();
+
+		$this->assertTrue( $seen );
+		$this->assertSame( self::PLUGIN_FILE, $plugin->container()->get( PluginLocation::class )->file() );
+	}
+
+	/**
+	 * The running plugin's location is the main plugin file, and its templates are found there.
+	 */
+	public function test_main_class_location_is_the_plugin_file(): void {
+		$location = OpenID_Connect_Generic::container()->get( PluginLocation::class );
+
+		$this->assertSame( 'openid-connect-generic.php', basename( $location->file() ) );
+		$this->assertFileExists( $location->path( 'templates/Login/login-button.php' ) );
+	}
+
+	/**
 	 * Providers don't run until the plugin boots.
 	 */
 	public function test_providers_wait_for_boot(): void {
 		$log = [];
-		$plugin = new Plugin( [ $this->recordingProvider( 'a', $log ) ] );
+		$plugin = new Plugin( self::PLUGIN_FILE, [ $this->recordingProvider( 'a', $log ) ] );
 
 		$this->assertSame( [], $log );
 		$this->assertFalse( $plugin->container()->isFrozen() );
@@ -86,7 +132,7 @@ class PluginTest extends WP_UnitTestCase {
 	 * A plugin without providers still boots to a frozen container.
 	 */
 	public function test_boot_without_providers(): void {
-		$plugin = new Plugin( [] );
+		$plugin = new Plugin( self::PLUGIN_FILE, [] );
 
 		$plugin->boot();
 
@@ -97,7 +143,7 @@ class PluginTest extends WP_UnitTestCase {
 	 * Booting twice would add every hook twice, so it is refused.
 	 */
 	public function test_boot_twice_throws(): void {
-		$plugin = new Plugin( [] );
+		$plugin = new Plugin( self::PLUGIN_FILE, [] );
 		$plugin->boot();
 
 		$this->expectException( \LogicException::class );

@@ -11,6 +11,7 @@ namespace OpenIdConnectGeneric\View;
 
 use OpenIdConnectGeneric\Container\Container;
 use OpenIdConnectGeneric\Container\ServiceProviderInterface;
+use OpenIdConnectGeneric\PluginLocation;
 
 /**
  * Gives src/ services the renderer for the plugin's templates.
@@ -25,7 +26,7 @@ final class ViewServiceProvider implements ServiceProviderInterface {
 	 * @param Container $container The plugin's container.
 	 */
 	public function register( Container $container ): void {
-		$container->set( Renderer::class, fn () => new Renderer( dirname( __DIR__, 2 ) . '/templates' ) );
+		$container->set( Renderer::class, fn ( Container $c ) => new Renderer( $c->get( PluginLocation::class )->path( 'templates' ) ) );
 	}
 
 	/**
