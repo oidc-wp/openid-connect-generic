@@ -33,7 +33,7 @@ class LoginButtonTemplateTest extends WP_UnitTestCase {
 	public function test_button_without_icon(): void {
 		$this->assertSame(
 			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n"
-			. "\t" . '<a class="button button-large" href="https://idp.example.com/authorize?a=1&#038;b=2">Log &lt;in&gt;</a>' . "\n"
+			. "\t" . '<a class="button button-large" rel="nofollow" href="https://idp.example.com/authorize?a=1&#038;b=2">Log &lt;in&gt;</a>' . "\n"
 			. '</div>',
 			$this->render(
 				[
@@ -51,7 +51,7 @@ class LoginButtonTemplateTest extends WP_UnitTestCase {
 	public function test_button_with_icon(): void {
 		$this->assertSame(
 			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n"
-			. "\t" . '<a class="button button-large" href="https://idp.example.com/authorize"><span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>Log in</a>' . "\n"
+			. "\t" . '<a class="button button-large" rel="nofollow" href="https://idp.example.com/authorize"><span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>Log in</a>' . "\n"
 			. '</div>',
 			$this->render(
 				[

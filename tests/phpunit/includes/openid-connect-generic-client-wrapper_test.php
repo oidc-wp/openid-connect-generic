@@ -1105,6 +1105,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			'login_hint' => 'user@example.com',
 			'state'      => 'attacker-state',
 			'client_id'  => 'attacker-client',
+			'acr_values' => 'none',
 		);
 		$redirect = $this->capture_login_init_redirect( $login_wrapper );
 		$_GET = array();
@@ -1112,6 +1113,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertStringStartsWith( 'https://idp.example.com/authorize?', $redirect );
 		$this->assertSame( $state, $this->get_query_arg( $redirect, 'state' ), 'The plugin state must not be overridden.' );
 		$this->assertSame( 'test_client', $this->get_query_arg( $redirect, 'client_id' ), 'The client ID must not be overridden.' );
+		$this->assertSame( '', $this->get_query_arg( $redirect, 'acr_values' ), 'acr_values comes only from the settings or the shortcode.' );
 		$this->assertSame( 'render-time', $this->get_query_arg( $redirect, 'kc_idp_hint' ), 'Render-time filters should still apply.' );
 		$this->assertSame( 'user@example.com', $this->get_query_arg( $redirect, 'login_hint' ), 'Extra arguments should pass through.' );
 		$this->assertTrue( $login_client->is_state_bound_to_browser( $state ) );

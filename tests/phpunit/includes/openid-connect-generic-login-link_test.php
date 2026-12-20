@@ -80,6 +80,13 @@ class OpenID_Connect_Generic_Login_Link_Test extends WP_UnitTestCase {
 		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
 		$client = new class( $settings, $logger ) extends OpenID_Connect_Generic_Client {
 			/**
+			 * Whether headers count as already sent.
+			 *
+			 * @var bool
+			 */
+			public $sent = false;
+
+			/**
 			 * @param OpenID_Connect_Generic_Option_Settings $settings Settings.
 			 * @param OpenID_Connect_Generic_Option_Logger   $logger   Logger.
 			 */
@@ -88,7 +95,7 @@ class OpenID_Connect_Generic_Login_Link_Test extends WP_UnitTestCase {
 			}
 
 			protected function headers_sent() {
-				return false;
+				return $this->sent;
 			}
 
 			protected function send_browser_cookie( $browser_id ) {
@@ -441,5 +448,234 @@ class OpenID_Connect_Generic_Login_Link_Test extends WP_UnitTestCase {
 
 		$this->assertStringStartsWith( self::ENDPOINT . '?', $url );
 		$this->get_state_value( $url );
+	}
+
+	/**
+	 * Build a client wrapper whose log types are recorded.
+	 *
+	 * @param array<string, mixed> $values Settings values to change.
+	 * @param array<int, mixed>    $logged The logged types, filled in as the wrapper logs.
+	 *
+	 * @return array{0: OpenID_Connect_Generic_Client_Wrapper, 1: OpenID_Connect_Generic_Client, 2: OpenID_Connect_Generic_Option_Settings}
+	 */
+	private function create_logging_wrapper( array $values, array &$logged ): array {
+		list( , $client, $settings ) = $this->create_wrapper( $values );
+		$logger = $this->getMockBuilder( OpenID_Connect_Generic_Option_Logger::class )->disableOriginalConstructor()->getMock();
+		$logger->method( 'log' )->willReturnCallback(
+			static function ( $data, $type = null ) use ( &$logged ) {
+				$logged[] = $type;
+				return true;
+			}
+		);
+
+		return array( new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger ), $client, $settings );
+	}
+
+	/**
+	 * The client ID and redirect URI attributes are ignored by both shortcodes: the token request always uses the settings.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_client_id_and_redirect_uri_attributes_are_ignored() {
+		list( $wrapper, $client, $settings ) = $this->create_wrapper();
+		$atts = array(
+			'client_id'    => 'other_client',
+			'redirect_uri' => 'https://elsewhere.example.org/callback',
+		);
+
+		foreach ( array( $this->render_button( $wrapper, $client, $settings, $atts ), $this->render_auth_url( $wrapper, $atts ) ) as $link ) {
+			$idp_url = $this->follow( $link, $wrapper );
+			$this->assertSame( 'test_client', $this->get_query_arg( $idp_url, 'client_id' ) );
+			$this->assertSame( 'https://example.com/callback', $this->get_query_arg( $idp_url, 'redirect_uri' ) );
+		}
+	}
+
+	/**
+	 * Code that calls get_authentication_url() directly still chooses its own attributes.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_get_authentication_url_keeps_its_attributes() {
+		list( $wrapper ) = $this->create_wrapper();
+
+		$url = $wrapper->get_authentication_url(
+			array(
+				'client_id'      => 'other_client',
+				'endpoint_login' => 'https://other-idp.example.net/authorize',
+			)
+		);
+
+		$this->assertStringStartsWith( 'https://other-idp.example.net/authorize?', $url );
+		$this->assertSame( 'other_client', $this->get_query_arg( $url, 'client_id' ) );
+	}
+
+	/**
+	 * An endpoint_login that isn't on the configured IDP is ignored by both shortcodes, and logged.
+	 *
+	 * @dataProvider provide_other_idp_endpoints
+	 *
+	 * @param string $endpoint The endpoint_login attribute.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_endpoint_login_on_another_host_is_ignored( string $endpoint ) {
+		$logged = array();
+		list( $wrapper, $client, $settings ) = $this->create_logging_wrapper( array(), $logged );
+		$atts = array( 'endpoint_login' => $endpoint );
+
+		$this->assertStringStartsWith( self::ENDPOINT . '?', $this->render_button( $wrapper, $client, $settings, $atts ) );
+		$this->assertStringStartsWith( self::ENDPOINT . '?', $this->render_auth_url( $wrapper, $atts ) );
+		$this->assertSame( array( 'shortcode-endpoint-ignored', 'shortcode-endpoint-ignored' ), array_values( array_intersect( $logged, array( 'shortcode-endpoint-ignored' ) ) ) );
+	}
+
+	/**
+	 * Endpoints that aren't on the configured IDP.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function provide_other_idp_endpoints(): array {
+		return array(
+			'other host'        => array( 'https://elsewhere.example.org/authorize' ),
+			'subdomain'         => array( 'https://evil.idp.example.com/authorize' ),
+			'plain http'        => array( 'http://idp.example.com/authorize' ),
+			'other port'        => array( 'https://idp.example.com:8443/authorize' ),
+			'relative'          => array( '/authorize' ),
+			'protocol-relative' => array( '//elsewhere.example.org/authorize' ),
+			'user name'         => array( 'https://elsewhere.example.org@idp.example.com/authorize' ),
+			'user and password' => array( 'https://user:pass@idp.example.com/authorize' ),
+			'backslash'         => array( 'https://elsewhere.example.org\\@idp.example.com/authorize' ),
+			'tab'               => array( "https://elsewhere.example.org\t@idp.example.com/authorize" ),
+			'trailing dot'      => array( 'https://idp.example.com./authorize' ),
+			'changed by escaping' => array( 'https://idp.example.com/authorize?prompt=select account' ),
+		);
+	}
+
+	/**
+	 * The host check accepts the same host written differently.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_endpoint_login_accepts_the_same_host_written_differently() {
+		list( $wrapper, $client, $settings ) = $this->create_wrapper();
+
+		$url = $this->render_button( $wrapper, $client, $settings, array( 'endpoint_login' => 'https://IDP.example.com:443/registrations' ) );
+
+		$this->assertStringStartsWith( 'https://IDP.example.com:443/registrations?', $url );
+	}
+
+	/**
+	 * An endpoint_login's query keeps its own arguments as written, without the plugin's or ones that replace the request.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_endpoint_login_query_is_kept_as_written() {
+		list( $wrapper, $client, $settings ) = $this->create_wrapper();
+
+		$url = $this->render_button( $wrapper, $client, $settings, array( 'endpoint_login' => self::ENDPOINT . '?kc_idp_hint=github&a.b=1&r=1&r=2&Scope=admin&CLIENT_ID=x&x=1;state=evil&request_uri=https://elsewhere.example.org/r&response_mode=fragment&request=x&claims=x&registration=x&resource=x&request.uri=x&request%20uri=x&request+uri=x&%20request_uri=x&request_uri%5B%5D=x&client%5Fid=x#frag' ) );
+
+		$this->assertStringStartsWith( self::ENDPOINT . '?kc_idp_hint=github&a.b=1&r=1&r=2&response_type=code', $url );
+		$this->assertSame( 1, substr_count( $url, 'client_id=' ) + substr_count( $url, 'CLIENT_ID=' ) );
+		$this->assertSame( 'test_client', $this->get_query_arg( $url, 'client_id' ) );
+		$this->assertSame( 'openid', $this->get_query_arg( $url, 'scope' ) );
+		$this->assertStringNotContainsString( 'Scope=', $url );
+		$this->assertStringNotContainsString( 'state=evil', $url );
+		$this->assertStringNotContainsString( 'request_uri=', $url );
+		$this->assertStringNotContainsString( 'response_mode=', $url );
+		foreach ( array( 'request=', 'claims=', 'registration=', 'resource=', 'request.uri=', 'request%20uri=', 'request+uri=', '%20request_uri=', 'request_uri%5B%5D=', 'client%5Fid=', '#frag' ) as $removed ) {
+			$this->assertStringNotContainsString( $removed, $url );
+		}
+	}
+
+	/**
+	 * A Login Endpoint URL with its own query, such as a user flow, keeps one well-formed query.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_login_endpoint_setting_with_a_query() {
+		list( $wrapper, $client, $settings ) = $this->create_wrapper( array( 'endpoint_login' => self::ENDPOINT . '?p=signin' ) );
+
+		$url = $this->render_button( $wrapper, $client, $settings, array( 'endpoint_login' => 'https://idp.example.com/registrations' ) );
+
+		$this->assertStringStartsWith( 'https://idp.example.com/registrations?response_type=code', $url );
+		$this->assertSame( 1, substr_count( $url, '?' ) );
+		$this->assertSame( 'test_client', $this->get_query_arg( $url, 'client_id' ) );
+	}
+
+	/**
+	 * An endpoint_login on the configured IDP works in the auth URL shortcode too.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_auth_url_endpoint_login_on_the_same_idp_is_used() {
+		list( $wrapper ) = $this->create_wrapper();
+
+		$url = $this->render_auth_url( $wrapper, array( 'endpoint_login' => 'https://idp.example.com/registrations?kc_locale=en' ) );
+
+		$this->assertStringStartsWith( 'https://idp.example.com/registrations?kc_locale=en&response_type=code', $url );
+		$this->assertSame( 'test_client', $this->get_query_arg( $url, 'client_id' ) );
+	}
+
+	/**
+	 * Values set by the shortcode attribute filters, which are site code, are used as before.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_attribute_filters_still_set_any_value() {
+		list( $wrapper, $client, $settings ) = $this->create_wrapper();
+		$filter = static function ( $atts ) {
+			$atts['client_id'] = 'filtered_client';
+			$atts['endpoint_login'] = 'https://tenant2.example.net/authorize';
+			return $atts;
+		};
+		add_filter( 'shortcode_atts_openid_connect_generic_auth_url', $filter );
+
+		$button = $this->render_button( $wrapper, $client, $settings );
+		$auth_url = $this->render_auth_url( $wrapper );
+		remove_filter( 'shortcode_atts_openid_connect_generic_auth_url', $filter );
+
+		foreach ( array( $button, $auth_url ) as $url ) {
+			$this->assertStringStartsWith( 'https://tenant2.example.net/authorize?', $url );
+			$this->assertSame( 'filtered_client', $this->get_query_arg( $url, 'client_id' ) );
+		}
+	}
+
+	/**
+	 * A button rendered after headers are sent starts its login through the login page, with its endpoint kept.
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_button_rendered_after_headers_sent_keeps_its_endpoint() {
+		list( $wrapper, $client, $settings ) = $this->create_wrapper();
+		$client->sent = true;
+
+		$link = $this->render_button(
+			$wrapper,
+			$client,
+			$settings,
+			array(
+				'endpoint_login' => 'https://idp.example.com/registrations',
+				'client_id'      => 'other_client',
+			)
+		);
+		$client->sent = false;
+		$idp_url = $this->follow( $link, $wrapper );
+
+		$this->assertStringStartsWith( wp_login_url(), $link );
+		$this->assertStringStartsWith( 'https://idp.example.com/registrations?', $idp_url );
+		$this->assertSame( 'test_client', $this->get_query_arg( $idp_url, 'client_id' ) );
+	}
+
+	/**
+	 * A Login Endpoint URL setting with its own query is used as written by get_authentication_url().
+	 *
+	 * @group LoginLinkTests
+	 */
+	public function test_get_authentication_url_with_a_login_endpoint_query() {
+		list( $wrapper ) = $this->create_wrapper( array( 'endpoint_login' => self::ENDPOINT . '?p=signin&scope=legacy' ) );
+
+		$url = $wrapper->get_authentication_url();
+
+		$this->assertStringStartsWith( self::ENDPOINT . '?p=signin&scope=legacy&response_type=code', $url );
+		$this->assertSame( 1, substr_count( $url, '?' ) );
 	}
 }

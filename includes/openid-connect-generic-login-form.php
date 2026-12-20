@@ -582,6 +582,7 @@ class OpenID_Connect_Generic_Login_Form {
 	 */
 	public function make_login_button( $atts = array() ) {
 
+		$atts = $this->client_wrapper->sanitize_shortcode_atts( $atts );
 		$button_settings = $this->get_button_settings();
 
 		$atts = shortcode_atts(

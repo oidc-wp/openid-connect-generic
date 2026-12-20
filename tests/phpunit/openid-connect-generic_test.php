@@ -417,6 +417,7 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 
 		$client_wrapper = $this->oidc_plugin->client_wrapper;
 		$mock = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$mock->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		// Shortcodes pass '' when there are no attributes.
 		$mock->method( 'get_authentication_url' )
 			->with( '' )

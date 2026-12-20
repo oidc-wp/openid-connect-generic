@@ -17,12 +17,13 @@ namespace OpenIdConnectGeneric\Logging;
 final class Logger implements LoggerInterface {
 
 	/**
-	 * Types of routine events, written only with verbose logging, so they don't push errors out of the log on a busy site.
+	 * Types of routine or repeated events, written only with verbose logging, so they don't push errors out of the log on a busy site.
 	 *
 	 * @var string[]
 	 */
 	public const VERBOSE_TYPES = [
 		'authentication-url-built',
+		'shortcode-endpoint-ignored',
 		'token-request',
 		'token-refresh',
 		'userinfo-request',

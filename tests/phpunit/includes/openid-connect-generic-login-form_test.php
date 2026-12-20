@@ -92,6 +92,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$settings->login_type = 'button';
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
 
 		// Register should add the shortcode.
@@ -116,6 +117,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '/dashboard' );
 
 		// Critical: Verify get_authentication_url is called with merged attributes.
@@ -155,6 +157,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -183,6 +186,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -213,6 +217,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )
 			->willReturn( 'https://idp.example.com/authorize?client_id=test&redirect_uri=https://site.example.com/callback&scope=openid' );
@@ -250,6 +255,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -283,6 +289,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -314,6 +321,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/wp-admin' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '/wp-admin/profile.php' );
 
 		// Verify defaults from settings are passed.
@@ -348,6 +356,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -383,6 +392,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -413,6 +423,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -447,6 +458,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -1061,6 +1073,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	 */
 	private function create_woocommerce_client_wrapper() {
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturnCallback(
 			function ( $atts = array() ) {
@@ -1322,6 +1335,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	public function test_register_instantiates_subclass() {
 		$settings = $this->create_settings_stub();
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
 
 		OpenID_Connect_Generic_Login_Form_Test_Subclass::register( $settings, $client_wrapper, $client );
@@ -1362,6 +1376,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$client->method( 'get_redirect_uri' )->willReturn( 'https://site.example.com/callback' );
 
 		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
 		$client_wrapper->method( 'get_redirect_to' )->willReturn( '' );
 		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
 
@@ -1492,7 +1507,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$this->assertSame(
 			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
-			"\t" . '<a class="button button-large" href="https://idp.example.com/authorize">Log &lt;in&gt; &amp; &quot;go&quot;</a>' . "\n" .
+			"\t" . '<a class="button button-large" rel="nofollow" href="https://idp.example.com/authorize">Log &lt;in&gt; &amp; &quot;go&quot;</a>' . "\n" .
 			'</div>',
 			$login_form->make_login_button()
 		);
@@ -1501,7 +1516,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$this->assertSame(
 			'<div class="openid-connect-generic--login-button openid-connect-login-button" style="margin: 1em 0; text-align: center;">' . "\n" .
-			"\t" . '<a class="button button-large" href="https://idp.example.com/authorize"><span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>Login with OpenID Connect</a>' . "\n" .
+			"\t" . '<a class="button button-large" rel="nofollow" href="https://idp.example.com/authorize"><span class="openid-connect-generic--login-button-icon openid-connect-login-button-icon" aria-hidden="true"></span>Login with OpenID Connect</a>' . "\n" .
 			'</div>',
 			$login_form->make_login_button()
 		);
