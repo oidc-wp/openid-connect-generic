@@ -1,6 +1,6 @@
 # OpenID Connect Generic Client #
-**Contributors:** [daggerhart](https://profiles.wordpress.org/daggerhart/)  
-**Tags:** security, login, oauth2, openidconnect, apps, authentication, autologin, sso  
+**Contributors:** [daggerhart](https://profiles.wordpress.org/daggerhart/), [michaelhull](https://profiles.wordpress.org/michaelhull/)  
+**Tags:** openid connect, oidc, sso, oauth2, authentication  
 **Requires at least:** 6.7  
 **Tested up to:** 7.2  
 **Stable tag:** 3.12.1  

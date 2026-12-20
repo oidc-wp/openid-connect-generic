@@ -1,0 +1,41 @@
+name: Update WordPress.org Listing
+
+# Publishes readme.txt and the .wordpress-org/ assets to WordPress.org without
+# a plugin release. Run it from main only, so the listing always describes the
+# released plugin: the readme is also copied to the stable tag on WordPress.org.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordpress-org-listing
+  cancel-in-progress: false
+
+jobs:
+  listing:
+    name: Update Listing
+
+    if: github.repository == 'oidc-wp/openid-connect-generic' && github.ref == 'refs/heads/main'
+
+    # Runs wait for approval and use this environment's SVN credentials.
+    environment: wordpress-org
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v7
+
+    - name: WordPress.org Readme and Assets Update
+      uses: 10up/action-wordpress-plugin-asset-update@2480306f6f693672726d08b5917ea114cb2825f7 # 2.2.0
+      # https://github.com/10up/action-wordpress-plugin-asset-update
+      env:
+        SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+        SLUG: daggerhart-openid-connect-generic
+        # SVN trunk holds the built plugin, so only the readme is compared and copied.
+        IGNORE_OTHER_FILES: true
+        # Assets are mirrored with deletion; skip them until .wordpress-org/ has files.
+        SKIP_ASSETS: ${{ hashFiles('.wordpress-org/**') == '' }}
