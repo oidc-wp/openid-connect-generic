@@ -1768,7 +1768,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'checkemail' => 'confirm' ) ) );
 		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'lostpassword', 'checkemail' => 'confirm' ) ) );
 
-		// The reset link from the email shows the reset password screen, whichever name is listed.
+		// The reset link from the email shows the reset password screen.
 		$reset_link = array( 'action' => 'rp', 'key' => 'abc', 'login' => 'admin' );
 		$listed = array( 'resetpass' );
 		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, $reset_link ) );
@@ -1793,6 +1793,18 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		// Force Redirect uses the same list.
 		$listed = array( 'checkemail' );
 		$this->assertSame( 'none', $this->run_auto_login_redirect( array( 'login_type' => 'button' ), array( 'force_redirect' => '1', 'checkemail' => 'confirm' ) ) );
+
+		// Names WordPress handles as one screen match each other, so a whole reset works with either name listed.
+		$listed = array( 'resetpass' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'rp' ) ) );
+		$listed = array( 'rp' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'resetpass' ) ) );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'key' => 'abc' ) ) );
+		$listed = array( 'retrievepassword' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'lostpassword' ) ) );
+		$listed = array( 'lostpassword' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'retrievepassword' ) ) );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'action' => 'rp' ) ) );
 
 		// An action WordPress doesn't know is matched by its own name, not as the login screen.
 		$listed = array( 'login' );

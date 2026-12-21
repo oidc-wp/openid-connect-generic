@@ -157,7 +157,7 @@ class OpenID_Connect_Generic_Login_Form {
 	/**
 	 * Whether the request is for a wp-login.php screen that Auto Login leaves alone.
 	 *
-	 * A request matches by the action in its query string, or by the screen WordPress shows for it: a reset key shows the reset password screen (resetpass) and checkemail the "Check your email" screen, whatever the action says. So sites can list the screens they mean without knowing which address WordPress uses for each.
+	 * A request matches by the action in its query string, or by the screen WordPress shows for it: a reset key shows the reset password screen (resetpass) and checkemail the "Check your email" screen, whatever the action says. Names WordPress handles as one screen (rp and resetpass, lostpassword and retrievepassword) match each other. So sites can list the screens they mean without knowing which address WordPress uses for each.
 	 *
 	 * @return bool
 	 */
@@ -183,6 +183,13 @@ class OpenID_Connect_Generic_Login_Form {
 
 		$skip = $this->get_auto_login_skip_actions();
 
+		// WordPress shows the same screen for each pair of names, so listing either one covers both.
+		foreach ( array( array( 'rp', 'resetpass' ), array( 'lostpassword', 'retrievepassword' ) ) as $pair ) {
+			if ( in_array( $pair[0], $skip, true ) || in_array( $pair[1], $skip, true ) ) {
+				$skip = array_merge( $skip, $pair );
+			}
+		}
+
 		return in_array( $action, $skip, true ) || in_array( $resolved, $skip, true );
 	}
 
@@ -199,7 +206,7 @@ class OpenID_Connect_Generic_Login_Form {
 		/**
 		 * Filters the wp-login.php actions that Auto Login and Force Redirect don't send to the identity provider.
 		 *
-		 * Add the actions of screens that must keep working, such as lostpassword, checkemail, rp and resetpass for password resets, or another plugin's action. A request is left alone when its action query argument is listed, or the screen WordPress shows for it: resetpass for a reset key, checkemail for a checkemail argument. Runs on init, on wp-login.php requests with an action, key or checkemail query argument while Auto Login is on or the request has force_redirect, so add callbacks before init. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
+		 * Add the actions of screens that must keep working, such as lostpassword, checkemail and resetpass for password resets, or another plugin's action. A request is left alone when its action query argument is listed, or the screen WordPress shows for it: resetpass for a reset key, checkemail for a checkemail argument. Listing rp or resetpass covers both, as does lostpassword or retrievepassword. Runs on init, on wp-login.php requests with an action, key or checkemail query argument while Auto Login is on or the request has force_redirect, so add callbacks before init. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
 		 *
 		 * @param array $actions The wp-login.php actions to leave alone. Default logout and postpass.
 		 */
