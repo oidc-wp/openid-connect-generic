@@ -48,6 +48,17 @@ class PageNavTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Both pages link to the documentation site in a new tab, and say so to screen readers.
+	 */
+	public function test_links_documentation(): void {
+		foreach ( [ 'settings', 'logs' ] as $current ) {
+			$output = $this->display( $current );
+			$this->assertStringContainsString( 'href="https://oidc-wp.github.io/" target="_blank" rel="noopener noreferrer"', $output );
+			$this->assertMatchesRegularExpression( '#>\s*Documentation\s*<span class="screen-reader-text">\(opens in a new tab\)</span>#', $output );
+		}
+	}
+
+	/**
 	 * The navigation's stylesheet is enqueued on request and ships with the plugin.
 	 */
 	public function test_enqueue_style(): void {
