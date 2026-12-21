@@ -54,7 +54,7 @@ class PageNavTest extends WP_UnitTestCase {
 		foreach ( [ 'settings', 'logs' ] as $current ) {
 			$output = $this->display( $current );
 			$this->assertStringContainsString( 'href="https://oidc-wp.github.io/" target="_blank" rel="noopener noreferrer"', $output );
-			$this->assertMatchesRegularExpression( '#>\s*Documentation\s*<span class="screen-reader-text">\(opens in a new tab\)</span>#', $output );
+			$this->assertMatchesRegularExpression( '#>Documentation</span>\s*<span class="screen-reader-text">\(opens in a new tab\)</span>#', $output );
 		}
 	}
 

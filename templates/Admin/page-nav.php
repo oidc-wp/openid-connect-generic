@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
 		<?php endforeach; ?>
 	</div>
 	<a class="openid-connect-generic--admin-nav-docs" href="<?php echo esc_url( $context['docs_url'] ); ?>" target="_blank" rel="noopener noreferrer">
-		<?php esc_html_e( 'Documentation', 'daggerhart-openid-connect-generic' ); ?>
+		<span class="openid-connect-generic--admin-nav-docs-text"><?php esc_html_e( 'Documentation', 'daggerhart-openid-connect-generic' ); ?></span>
 		<span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'daggerhart-openid-connect-generic' ); ?></span>
 		<span class="dashicons dashicons-external" aria-hidden="true"></span>
 	</a>

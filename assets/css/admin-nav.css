@@ -51,16 +51,20 @@
 	color: #fff;
 }
 
-/* A plain link, so it doesn't read as a third page of the plugin. */
+/* A plain link, so it doesn't read as a third page of the plugin, underlined on its text alone. */
 .openid-connect-generic--admin-nav-docs {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
+	text-decoration: none;
+}
+
+.openid-connect-generic--admin-nav-docs-text {
+	text-decoration: underline;
 }
 
 .openid-connect-generic--admin-nav-docs .dashicons {
-	font-size: 16px;
-	width: 16px;
-	height: 16px;
-	text-decoration: none;
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
 }
