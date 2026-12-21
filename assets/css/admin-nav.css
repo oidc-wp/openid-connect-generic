@@ -1,11 +1,18 @@
-/* Navigation between the plugin's admin pages: a row of joined pills. */
+/* Navigation between the plugin's admin pages: a row of joined pills, then a link to the documentation. */
 .openid-connect-generic--admin-nav {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 20px;
 	margin: 12px 0 16px;
 }
 
-.openid-connect-generic--admin-nav a {
+.openid-connect-generic--admin-nav-pages {
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.openid-connect-generic--admin-nav-pages a {
 	padding: 6px 18px;
 	border: 1px solid #c3c4c7;
 	background: #fff;
@@ -14,32 +21,50 @@
 	text-decoration: none;
 }
 
-.openid-connect-generic--admin-nav a + a {
+.openid-connect-generic--admin-nav-pages a + a {
 	margin-left: -1px;
 }
 
-.openid-connect-generic--admin-nav a:first-child {
+.openid-connect-generic--admin-nav-pages a:first-child {
 	border-radius: 999px 0 0 999px;
 }
 
-.openid-connect-generic--admin-nav a:last-child {
+.openid-connect-generic--admin-nav-pages a:last-child {
 	border-radius: 0 999px 999px 0;
 }
 
-.openid-connect-generic--admin-nav a:hover {
+.openid-connect-generic--admin-nav-pages a:hover {
 	background: #f6f7f7;
 	color: var(--wp-admin-theme-color, #2271b1);
 }
 
-.openid-connect-generic--admin-nav a:focus {
+.openid-connect-generic--admin-nav-pages a:focus {
 	position: relative;
 	outline: none;
 	box-shadow: 0 0 0 2px var(--wp-admin-theme-color, #2271b1);
 }
 
-.openid-connect-generic--admin-nav a.current {
+.openid-connect-generic--admin-nav-pages a.current {
 	position: relative;
 	border-color: var(--wp-admin-theme-color, #2271b1);
 	background: var(--wp-admin-theme-color, #2271b1);
 	color: #fff;
+}
+
+/* A plain link, so it doesn't read as a third page of the plugin, underlined on its text alone. */
+.openid-connect-generic--admin-nav-docs {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	text-decoration: none;
+}
+
+.openid-connect-generic--admin-nav-docs-text {
+	text-decoration: underline;
+}
+
+.openid-connect-generic--admin-nav-docs .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
 }

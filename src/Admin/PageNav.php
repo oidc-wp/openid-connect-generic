@@ -27,6 +27,11 @@ final class PageNav {
 	public const SETTINGS_SLUG = 'openid-connect-generic-settings';
 
 	/**
+	 * The documentation site's home, so admins have one obvious way to the full docs.
+	 */
+	public const DOCS_URL = 'https://oidc-wp.github.io/';
+
+	/**
 	 * Set up the navigation.
 	 *
 	 * @param Renderer       $renderer Renders the navigation's template.
@@ -73,6 +78,7 @@ final class PageNav {
 						'current' => $current === 'logs',
 					],
 				],
+				'docs_url' => self::DOCS_URL,
 			]
 		);
 	}
