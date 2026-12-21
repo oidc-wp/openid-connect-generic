@@ -140,7 +140,7 @@ class OpenID_Connect_Generic_Login_Form {
 		if ( 'wp-login.php' == $GLOBALS['pagenow']
 			&& ( 'auto' == $this->settings->login_type || ! empty( $_GET['force_redirect'] ) )
 			// Leave logout, post password protected authentication and the actions sites add to the filter alone.
-			&& ( ! isset( $_GET['action'] ) || ! in_array( $_GET['action'], $this->get_auto_login_skip_actions(), true ) )
+			&& ! $this->is_auto_login_skip_action()
 			// Let a login started from a stored state continue to the IDP.
 			&& ! isset( $_GET[ OpenID_Connect_Generic_Client_Wrapper::LOGIN_START_QUERY_VAR ] )
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WP Login Form doesn't have a nonce.
@@ -152,6 +152,40 @@ class OpenID_Connect_Generic_Login_Form {
 				add_action( 'login_footer', array( $this, 'remove_login_form' ), 99 );
 			}
 		}
+	}
+
+	/**
+	 * Whether the request is for a wp-login.php screen that Auto Login leaves alone.
+	 *
+	 * A request matches by the action in its query string, or by the screen WordPress shows for it: a reset key shows the reset password screen (resetpass) and checkemail the "Check your email" screen, whatever the action says. So sites can list the screens they mean without knowing which address WordPress uses for each.
+	 *
+	 * @return bool
+	 */
+	private function is_auto_login_skip_action() {
+		$requested = array();
+		if ( isset( $_GET['action'] ) && is_string( $_GET['action'] ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Only compared strictly with a list of action names, as WordPress reads it.
+			$requested[] = $_GET['action'];
+		}
+		if ( isset( $_GET['key'] ) ) {
+			$requested[] = 'resetpass';
+		}
+		if ( isset( $_GET['checkemail'] ) ) {
+			$requested[] = 'checkemail';
+		}
+
+		if ( empty( $requested ) ) {
+			return false;
+		}
+
+		$skip = $this->get_auto_login_skip_actions();
+		foreach ( $requested as $action ) {
+			if ( in_array( $action, $skip, true ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -167,7 +201,7 @@ class OpenID_Connect_Generic_Login_Form {
 		/**
 		 * Filters the wp-login.php actions that Auto Login and Force Redirect don't send to the identity provider.
 		 *
-		 * Add the actions of screens that must keep working, such as lostpassword and rp for password resets, or another plugin's action. Runs on init, on wp-login.php requests with an action query argument while Auto Login is on or the request has force_redirect, so add callbacks before init. Only the action in the query string counts. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
+		 * Add the actions of screens that must keep working, such as lostpassword, checkemail, rp and resetpass for password resets, or another plugin's action. A request is left alone when its action query argument is listed, or the screen WordPress shows for it: resetpass for a reset key, checkemail for a checkemail argument. Runs on init, on wp-login.php requests with an action, key or checkemail query argument while Auto Login is on or the request has force_redirect, so add callbacks before init. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
 		 *
 		 * @param array $actions The wp-login.php actions to leave alone. Default logout and postpass.
 		 */
