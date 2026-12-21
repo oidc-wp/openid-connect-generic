@@ -162,30 +162,28 @@ class OpenID_Connect_Generic_Login_Form {
 	 * @return bool
 	 */
 	private function is_auto_login_skip_action() {
-		$requested = array();
+		$action = '';
 		if ( isset( $_GET['action'] ) && is_string( $_GET['action'] ) ) {
-			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Only compared strictly with a list of action names, as WordPress reads it.
-			$requested[] = $_GET['action'];
-		}
-		if ( isset( $_GET['key'] ) ) {
-			$requested[] = 'resetpass';
-		}
-		if ( isset( $_GET['checkemail'] ) ) {
-			$requested[] = 'checkemail';
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Only compared strictly with a list of action names, as WordPress reads it.
+			$action = $_GET['action'];
 		}
 
-		if ( empty( $requested ) ) {
+		// The screen WordPress shows, in its order: a checkemail argument wins over a reset key.
+		$resolved = $action;
+		if ( isset( $_GET['key'] ) ) {
+			$resolved = 'resetpass';
+		}
+		if ( isset( $_GET['checkemail'] ) ) {
+			$resolved = 'checkemail';
+		}
+
+		if ( '' === $action && '' === $resolved ) {
 			return false;
 		}
 
 		$skip = $this->get_auto_login_skip_actions();
-		foreach ( $requested as $action ) {
-			if ( in_array( $action, $skip, true ) ) {
-				return true;
-			}
-		}
 
-		return false;
+		return in_array( $action, $skip, true ) || in_array( $resolved, $skip, true );
 	}
 
 	/**

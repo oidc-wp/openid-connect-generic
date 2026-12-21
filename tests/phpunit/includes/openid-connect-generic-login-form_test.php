@@ -1780,6 +1780,20 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'checkemail' => 'confirm' ) ) );
 		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, $reset_link ) );
 
+		// A checkemail argument wins over a reset key, as in WordPress.
+		$listed = array( 'resetpass' );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'key' => 'abc', 'checkemail' => 'confirm' ) ) );
+		$listed = array( 'checkemail' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'key' => 'abc', 'checkemail' => 'confirm' ) ) );
+
+		// Array values count as present, as in WordPress.
+		$listed = array( 'resetpass' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'key' => array( 'abc' ) ) ) );
+
+		// Force Redirect uses the same list.
+		$listed = array( 'checkemail' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( array( 'login_type' => 'button' ), array( 'force_redirect' => '1', 'checkemail' => 'confirm' ) ) );
+
 		// An action WordPress doesn't know is matched by its own name, not as the login screen.
 		$listed = array( 'login' );
 		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'action' => 'sso-bypass' ) ) );
