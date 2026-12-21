@@ -58,6 +58,7 @@ Notes
   - openid-connect-generic-show-discovery-import - (bool) show the discovery document import on the settings page
   - openid-connect-generic-private-site-allowed-public - (bool) keep a request public while privacy mode is on, so it isn't sent to log in (default false; only true makes it public)
   - openid-connect-generic-private-site-rest-allowed-public - 2 args: (bool) keep a REST API request public while privacy mode is on (default false; only true makes it public), WP_REST_Request
+  - openid-connect-generic-auto-login-skip-actions - (array) wp-login.php actions that Auto Login and Force Redirect leave alone (default logout, postpass; those two always stay)
 
   Actions
   - openid-connect-generic-user-create                     - 2 args: fires when a new user is created by this plugin

@@ -1626,6 +1626,284 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"></a>', $login_form->make_login_button() );
 	}
 
+	/**
+	 * Run the Auto Login redirect for a request, and report what it did.
+	 *
+	 * @param array  $settings Settings values.
+	 * @param array  $get      The request's query arguments.
+	 * @param array  $post     The request's form fields.
+	 * @param string $pagenow  The WordPress screen being requested.
+	 *
+	 * @return string The identity provider URL it redirected to, 'form-removed' when it hid the login form, or 'none'.
+	 */
+	private function run_auto_login_redirect( $settings, $get = array(), $post = array(), $pagenow = 'wp-login.php' ) {
+		$client_wrapper = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$client_wrapper->method( 'get_authentication_url' )->willReturn( 'https://idp.example.com/authorize' );
+		$login_form = new OpenID_Connect_Generic_Login_Form( $this->create_settings_stub( $settings ), $client_wrapper, $this->createMock( OpenID_Connect_Generic_Client::class ) );
+
+		$saved = array( $GLOBALS['pagenow'] ?? null, $_GET, $_POST );
+		$GLOBALS['pagenow'] = $pagenow;
+		$_GET = $get;
+		$_POST = $post;
+
+		// Stop at the redirect, before the exit.
+		$stop = function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+
+		try {
+			$login_form->handle_redirect_login_type_auto();
+			return false !== has_action( 'login_footer', array( $login_form, 'remove_login_form' ) ) ? 'form-removed' : 'none';
+		} catch ( RuntimeException $redirect ) {
+			return $redirect->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+			list( $GLOBALS['pagenow'], $_GET, $_POST ) = $saved;
+			if ( null === $GLOBALS['pagenow'] ) {
+				unset( $GLOBALS['pagenow'] );
+			}
+		}
+	}
+
+	/**
+	 * Requests and what the Auto Login redirect does with each.
+	 *
+	 * @return array
+	 */
+	public function auto_login_redirect_provider() {
+		$idp = 'https://idp.example.com/authorize';
+		$auto = array( 'login_type' => 'auto' );
+		$button = array( 'login_type' => 'button' );
+
+		return array(
+			'auto, login screen'                  => array( $auto, array(), array(), 'wp-login.php', $idp ),
+			'auto, action login'                  => array( $auto, array( 'action' => 'login' ), array(), 'wp-login.php', $idp ),
+			'auto, lost password'                 => array( $auto, array( 'action' => 'lostpassword' ), array(), 'wp-login.php', $idp ),
+			'auto, reset password'                => array( $auto, array( 'action' => 'rp' ), array(), 'wp-login.php', $idp ),
+			'auto, another plugin action'         => array( $auto, array( 'action' => 'validate_2fa' ), array(), 'wp-login.php', $idp ),
+			'auto, logout'                        => array( $auto, array( 'action' => 'logout' ), array(), 'wp-login.php', 'none' ),
+			'auto, post password'                 => array( $auto, array( 'action' => 'postpass' ), array(), 'wp-login.php', 'none' ),
+			'auto, login form submit'             => array( $auto, array(), array( 'wp-submit' => 'Log In' ), 'wp-login.php', 'none' ),
+			'auto, login error'                   => array( $auto, array( 'login-error' => 'bad' ), array(), 'wp-login.php', 'form-removed' ),
+			'auto, stored state start'            => array( $auto, array( OpenID_Connect_Generic_Client_Wrapper::LOGIN_START_QUERY_VAR => 'abc' ), array(), 'wp-login.php', 'none' ),
+			'auto, another screen'                => array( $auto, array(), array(), 'index.php', 'none' ),
+			'button, login screen'                => array( $button, array(), array(), 'wp-login.php', 'none' ),
+			'button, force redirect'              => array( $button, array( 'force_redirect' => '1' ), array(), 'wp-login.php', $idp ),
+			'button, force redirect, logout'      => array( $button, array( 'force_redirect' => '1', 'action' => 'logout' ), array(), 'wp-login.php', 'none' ),
+			'button, force redirect, login error' => array( $button, array( 'force_redirect' => '1', 'login-error' => 'bad' ), array(), 'wp-login.php', 'form-removed' ),
+			'auto, empty action'                  => array( $auto, array( 'action' => '' ), array(), 'wp-login.php', $idp ),
+			'auto, action array'                  => array( $auto, array( 'action' => array( 'logout' ) ), array(), 'wp-login.php', $idp ),
+			'auto, force redirect'                => array( $auto, array( 'force_redirect' => '1' ), array(), 'wp-login.php', $idp ),
+			'auto, logout with login error'       => array( $auto, array( 'action' => 'logout', 'login-error' => 'bad' ), array(), 'wp-login.php', 'none' ),
+			'auto, action form submit'            => array( $auto, array( 'action' => 'resetpass' ), array( 'wp-submit' => 'Save Password' ), 'wp-login.php', 'none' ),
+			'auto, check email'                   => array( $auto, array( 'checkemail' => 'confirm' ), array(), 'wp-login.php', $idp ),
+			'auto, reset key'                     => array( $auto, array( 'action' => 'rp', 'key' => 'abc', 'login' => 'admin' ), array(), 'wp-login.php', $idp ),
+			'auto, logout with check email'       => array( $auto, array( 'action' => 'logout', 'checkemail' => 'confirm' ), array(), 'wp-login.php', 'none' ),
+			'auto, logout with reset key'         => array( $auto, array( 'action' => 'logout', 'key' => 'abc' ), array(), 'wp-login.php', 'none' ),
+		);
+	}
+
+	/**
+	 * Test which requests Auto Login sends to the identity provider.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @dataProvider auto_login_redirect_provider
+	 *
+	 * @param array  $settings Settings values.
+	 * @param array  $get      The request's query arguments.
+	 * @param array  $post     The request's form fields.
+	 * @param string $pagenow  The WordPress screen being requested.
+	 * @param string $expected What the redirect does.
+	 */
+	public function test_auto_login_redirect( $settings, $get, $post, $pagenow, $expected ) {
+		$this->assertSame( $expected, $this->run_auto_login_redirect( $settings, $get, $post, $pagenow ) );
+	}
+
+	/**
+	 * Test the skip actions filter lets other wp-login.php screens work under Auto Login and Force Redirect.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_filter_adds_actions() {
+		$received = null;
+		$callback = function ( $actions ) use ( &$received ) {
+			$received = $actions;
+			$actions[] = 'lostpassword';
+			$actions[] = 'validate_2fa';
+			return $actions;
+		};
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+
+		$auto = array( 'login_type' => 'auto' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'validate_2fa' ) ) );
+		$this->assertSame( array( 'logout', 'postpass' ), $received );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'lostpassword' ) ) );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( array( 'login_type' => 'button' ), array( 'force_redirect' => '1', 'action' => 'validate_2fa' ) ) );
+
+		// Actions it doesn't add are still sent to the identity provider.
+		$this->assertSame( 'https://idp.example.com/authorize', $this->run_auto_login_redirect( $auto, array( 'action' => 'rp' ) ) );
+		$this->assertSame( 'https://idp.example.com/authorize', $this->run_auto_login_redirect( $auto ) );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+	}
+
+	/**
+	 * Test the skip actions filter matches the screen WordPress shows, not only the action in the address.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_match_resolved_action() {
+		$listed = array();
+		$callback = function ( $actions ) use ( &$listed ) {
+			return array_merge( $actions, $listed );
+		};
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+		$auto = array( 'login_type' => 'auto' );
+		$idp = 'https://idp.example.com/authorize';
+
+		// The "Check your email" screen has no action in its address.
+		$listed = array( 'checkemail' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'checkemail' => 'confirm' ) ) );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'lostpassword', 'checkemail' => 'confirm' ) ) );
+
+		// The reset link from the email shows the reset password screen.
+		$reset_link = array( 'action' => 'rp', 'key' => 'abc', 'login' => 'admin' );
+		$listed = array( 'resetpass' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, $reset_link ) );
+		$listed = array( 'rp' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, $reset_link ) );
+
+		// Screens that aren't listed are still sent to the identity provider.
+		$listed = array( 'lostpassword' );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'checkemail' => 'confirm' ) ) );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, $reset_link ) );
+
+		// A checkemail argument wins over a reset key, as in WordPress.
+		$listed = array( 'resetpass' );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'key' => 'abc', 'checkemail' => 'confirm' ) ) );
+		$listed = array( 'checkemail' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'key' => 'abc', 'checkemail' => 'confirm' ) ) );
+
+		// Array values count as present, as in WordPress.
+		$listed = array( 'resetpass' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'key' => array( 'abc' ) ) ) );
+
+		// Force Redirect uses the same list.
+		$listed = array( 'checkemail' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( array( 'login_type' => 'button' ), array( 'force_redirect' => '1', 'checkemail' => 'confirm' ) ) );
+
+		// Names WordPress handles as one screen match each other, so a whole reset works with either name listed.
+		$listed = array( 'resetpass' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'rp' ) ) );
+		$listed = array( 'rp' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'resetpass' ) ) );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'key' => 'abc' ) ) );
+		$listed = array( 'retrievepassword' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'lostpassword' ) ) );
+		$listed = array( 'lostpassword' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'retrievepassword' ) ) );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'action' => 'rp' ) ) );
+
+		// An action WordPress doesn't know is matched by its own name, not as the login screen.
+		$listed = array( 'login' );
+		$this->assertSame( $idp, $this->run_auto_login_redirect( $auto, array( 'action' => 'sso-bypass' ) ) );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+	}
+
+	/**
+	 * Test a site that keeps the lost password screen under Auto Login still can't reset a password that Password Login blocks.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_keeps_password_reset_block() {
+		$callback = function ( $actions ) {
+			$actions[] = 'lostpassword';
+			return $actions;
+		};
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+
+		$settings = array(
+			'login_type'           => 'auto',
+			'password_login'       => 'roles',
+			'password_login_roles' => array( 'subscriber' ),
+		);
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $settings, array( 'action' => 'lostpassword' ) ) );
+
+		$editor = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$refused = $this->create_login_form( $settings )->block_password_reset( true, $editor->ID );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'password-reset-blocked', $refused->get_error_code() );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+	}
+
+	/**
+	 * Test the skip actions filter can't send logout or post password requests to the identity provider.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_filter_keeps_built_in_actions() {
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', '__return_empty_array' );
+
+		$auto = array( 'login_type' => 'auto' );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'logout' ) ) );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'postpass' ) ) );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', '__return_empty_array' );
+	}
+
+	/**
+	 * Test a skip actions filter that returns something other than an array is ignored.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_filter_ignores_non_array() {
+		$callback = fn () => 'validate_2fa';
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+
+		$auto = array( 'login_type' => 'auto' );
+		$this->assertSame( 'https://idp.example.com/authorize', $this->run_auto_login_redirect( $auto, array( 'action' => 'validate_2fa' ) ) );
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $auto, array( 'action' => 'logout' ) ) );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+	}
+
+	/**
+	 * Test the skip actions filter runs only on wp-login.php requests with an action, reset key or checkemail, under Auto Login or Force Redirect.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_filter_runs_only_when_needed() {
+		$calls = 0;
+		$callback = function ( $actions ) use ( &$calls ) {
+			++$calls;
+			return $actions;
+		};
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ) );
+		$this->run_auto_login_redirect( array( 'login_type' => 'button' ), array( 'action' => 'validate_2fa' ) );
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'action' => 'validate_2fa' ), array(), 'index.php' );
+		$this->assertSame( 0, $calls );
+
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'action' => 'validate_2fa' ) );
+		$this->assertSame( 1, $calls );
+
+		// It runs for a reset key or "Check your email" address without an action.
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'checkemail' => 'confirm' ) );
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'key' => 'abc' ) );
+		$this->assertSame( 3, $calls );
+
+		// It also runs for form submits with an action, which aren't redirected either way.
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'action' => 'resetpass' ), array( 'wp-submit' => 'Save Password' ) );
+		$this->assertSame( 4, $calls );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+	}
+
 }
 
 /**

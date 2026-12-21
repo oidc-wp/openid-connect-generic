@@ -139,8 +139,8 @@ class OpenID_Connect_Generic_Login_Form {
 
 		if ( 'wp-login.php' == $GLOBALS['pagenow']
 			&& ( 'auto' == $this->settings->login_type || ! empty( $_GET['force_redirect'] ) )
-			// Don't send users to the IDP on logout or post password protected authentication.
-			&& ( ! isset( $_GET['action'] ) || ! in_array( $_GET['action'], array( 'logout', 'postpass' ) ) )
+			// Leave logout, post password protected authentication and the actions sites add to the filter alone.
+			&& ! $this->is_auto_login_skip_action()
 			// Let a login started from a stored state continue to the IDP.
 			&& ! isset( $_GET[ OpenID_Connect_Generic_Client_Wrapper::LOGIN_START_QUERY_VAR ] )
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WP Login Form doesn't have a nonce.
@@ -152,6 +152,71 @@ class OpenID_Connect_Generic_Login_Form {
 				add_action( 'login_footer', array( $this, 'remove_login_form' ), 99 );
 			}
 		}
+	}
+
+	/**
+	 * Whether the request is for a wp-login.php screen that Auto Login leaves alone.
+	 *
+	 * A request matches by the action in its query string, or by the screen WordPress shows for it: a reset key shows the reset password screen (resetpass) and checkemail the "Check your email" screen, whatever the action says. Names WordPress handles as one screen (rp and resetpass, lostpassword and retrievepassword) match each other. So sites can list the screens they mean without knowing which address WordPress uses for each.
+	 *
+	 * @return bool
+	 */
+	private function is_auto_login_skip_action() {
+		$action = '';
+		if ( isset( $_GET['action'] ) && is_string( $_GET['action'] ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Only compared strictly with a list of action names, as WordPress reads it.
+			$action = $_GET['action'];
+		}
+
+		// The screen WordPress shows, in its order: a checkemail argument wins over a reset key.
+		$resolved = $action;
+		if ( isset( $_GET['key'] ) ) {
+			$resolved = 'resetpass';
+		}
+		if ( isset( $_GET['checkemail'] ) ) {
+			$resolved = 'checkemail';
+		}
+
+		if ( '' === $action && '' === $resolved ) {
+			return false;
+		}
+
+		$skip = $this->get_auto_login_skip_actions();
+
+		// WordPress shows the same screen for each pair of names, so listing either one covers both.
+		foreach ( array( array( 'rp', 'resetpass' ), array( 'lostpassword', 'retrievepassword' ) ) as $pair ) {
+			if ( in_array( $pair[0], $skip, true ) || in_array( $pair[1], $skip, true ) ) {
+				$skip = array_merge( $skip, $pair );
+			}
+		}
+
+		return in_array( $action, $skip, true ) || in_array( $resolved, $skip, true );
+	}
+
+	/**
+	 * The wp-login.php actions Auto Login leaves alone, so other screens on wp-login.php keep working.
+	 *
+	 * Logout and post password protected authentication are always left alone.
+	 *
+	 * @return array
+	 */
+	private function get_auto_login_skip_actions() {
+		$actions = array( 'logout', 'postpass' );
+
+		/**
+		 * Filters the wp-login.php actions that Auto Login and Force Redirect don't send to the identity provider.
+		 *
+		 * Add the actions of screens that must keep working, such as lostpassword, checkemail and resetpass for password resets, or another plugin's action. A request is left alone when its action query argument is listed, or the screen WordPress shows for it: resetpass for a reset key, checkemail for a checkemail argument. Listing rp or resetpass covers both, as does lostpassword or retrievepassword. Runs on init, on wp-login.php requests with an action, key or checkemail query argument while Auto Login is on or the request has force_redirect, so add callbacks before init. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
+		 *
+		 * @param array $actions The wp-login.php actions to leave alone. Default logout and postpass.
+		 */
+		$filtered = apply_filters( 'openid-connect-generic-auto-login-skip-actions', $actions );
+
+		if ( is_array( $filtered ) ) {
+			$actions = array_merge( $actions, $filtered );
+		}
+
+		return $actions;
 	}
 
 	/**
