@@ -1660,6 +1660,9 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 		} finally {
 			remove_filter( 'wp_redirect', $stop );
 			list( $GLOBALS['pagenow'], $_GET, $_POST ) = $saved;
+			if ( null === $GLOBALS['pagenow'] ) {
+				unset( $GLOBALS['pagenow'] );
+			}
 		}
 	}
 
@@ -1689,6 +1692,11 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 			'button, force redirect'              => array( $button, array( 'force_redirect' => '1' ), array(), 'wp-login.php', $idp ),
 			'button, force redirect, logout'      => array( $button, array( 'force_redirect' => '1', 'action' => 'logout' ), array(), 'wp-login.php', 'none' ),
 			'button, force redirect, login error' => array( $button, array( 'force_redirect' => '1', 'login-error' => 'bad' ), array(), 'wp-login.php', 'form-removed' ),
+			'auto, empty action'                  => array( $auto, array( 'action' => '' ), array(), 'wp-login.php', $idp ),
+			'auto, action array'                  => array( $auto, array( 'action' => array( 'logout' ) ), array(), 'wp-login.php', $idp ),
+			'auto, force redirect'                => array( $auto, array( 'force_redirect' => '1' ), array(), 'wp-login.php', $idp ),
+			'auto, logout with login error'       => array( $auto, array( 'action' => 'logout', 'login-error' => 'bad' ), array(), 'wp-login.php', 'none' ),
+			'auto, action form submit'            => array( $auto, array( 'action' => 'resetpass' ), array( 'wp-submit' => 'Save Password' ), 'wp-login.php', 'none' ),
 		);
 	}
 
@@ -1738,6 +1746,33 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test a site that keeps the lost password screen under Auto Login still can't reset a password that Password Login blocks.
+	 *
+	 * @group LoginFormTests
+	 */
+	public function test_auto_login_skip_actions_keeps_password_reset_block() {
+		$callback = function ( $actions ) {
+			$actions[] = 'lostpassword';
+			return $actions;
+		};
+		add_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+
+		$settings = array(
+			'login_type'           => 'auto',
+			'password_login'       => 'roles',
+			'password_login_roles' => array( 'subscriber' ),
+		);
+		$this->assertSame( 'none', $this->run_auto_login_redirect( $settings, array( 'action' => 'lostpassword' ) ) );
+
+		$editor = self::factory()->user->create_and_get( array( 'role' => 'editor' ) );
+		$refused = $this->create_login_form( $settings )->block_password_reset( true, $editor->ID );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'password-reset-blocked', $refused->get_error_code() );
+
+		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
+	}
+
+	/**
 	 * Test the skip actions filter can't send logout or post password requests to the identity provider.
 	 *
 	 * @group LoginFormTests
@@ -1769,7 +1804,7 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the skip actions filter runs only for wp-login.php requests with an action that Auto Login would redirect.
+	 * Test the skip actions filter runs only on wp-login.php requests with an action, under Auto Login or Force Redirect.
 	 *
 	 * @group LoginFormTests
 	 */
@@ -1788,6 +1823,10 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 
 		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'action' => 'validate_2fa' ) );
 		$this->assertSame( 1, $calls );
+
+		// It also runs for form submits and stored-state starts with an action, which aren't redirected either way.
+		$this->run_auto_login_redirect( array( 'login_type' => 'auto' ), array( 'action' => 'resetpass' ), array( 'wp-submit' => 'Save Password' ) );
+		$this->assertSame( 2, $calls );
 
 		remove_filter( 'openid-connect-generic-auto-login-skip-actions', $callback );
 	}

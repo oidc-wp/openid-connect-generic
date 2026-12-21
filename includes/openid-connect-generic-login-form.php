@@ -167,7 +167,7 @@ class OpenID_Connect_Generic_Login_Form {
 		/**
 		 * Filters the wp-login.php actions that Auto Login and Force Redirect don't send to the identity provider.
 		 *
-		 * Add the actions of screens that must keep working, such as lostpassword and rp for password resets, or another plugin's action. Runs only on wp-login.php requests with an action that would be redirected. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
+		 * Add the actions of screens that must keep working, such as lostpassword and rp for password resets, or another plugin's action. Runs on init, on wp-login.php requests with an action query argument while Auto Login is on or the request has force_redirect, so add callbacks before init. Only the action in the query string counts. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
 		 *
 		 * @param array $actions The wp-login.php actions to leave alone. Default logout and postpass.
 		 */
