@@ -139,8 +139,8 @@ class OpenID_Connect_Generic_Login_Form {
 
 		if ( 'wp-login.php' == $GLOBALS['pagenow']
 			&& ( 'auto' == $this->settings->login_type || ! empty( $_GET['force_redirect'] ) )
-			// Don't send users to the IDP on logout or post password protected authentication.
-			&& ( ! isset( $_GET['action'] ) || ! in_array( $_GET['action'], array( 'logout', 'postpass' ) ) )
+			// Leave logout, post password protected authentication and the actions sites add to the filter alone.
+			&& ( ! isset( $_GET['action'] ) || ! in_array( $_GET['action'], $this->get_auto_login_skip_actions(), true ) )
 			// Let a login started from a stored state continue to the IDP.
 			&& ! isset( $_GET[ OpenID_Connect_Generic_Client_Wrapper::LOGIN_START_QUERY_VAR ] )
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WP Login Form doesn't have a nonce.
@@ -152,6 +152,32 @@ class OpenID_Connect_Generic_Login_Form {
 				add_action( 'login_footer', array( $this, 'remove_login_form' ), 99 );
 			}
 		}
+	}
+
+	/**
+	 * The wp-login.php actions Auto Login leaves alone, so other screens on wp-login.php keep working.
+	 *
+	 * Logout and post password protected authentication are always left alone.
+	 *
+	 * @return array
+	 */
+	private function get_auto_login_skip_actions() {
+		$actions = array( 'logout', 'postpass' );
+
+		/**
+		 * Filters the wp-login.php actions that Auto Login and Force Redirect don't send to the identity provider.
+		 *
+		 * Add the actions of screens that must keep working, such as lostpassword and rp for password resets, or another plugin's action. Runs only on wp-login.php requests with an action that would be redirected. Actions can only be added: logout and postpass stay whatever the filter returns, and a value that isn't an array is ignored.
+		 *
+		 * @param array $actions The wp-login.php actions to leave alone. Default logout and postpass.
+		 */
+		$filtered = apply_filters( 'openid-connect-generic-auto-login-skip-actions', $actions );
+
+		if ( is_array( $filtered ) ) {
+			$actions = array_merge( $actions, $filtered );
+		}
+
+		return $actions;
 	}
 
 	/**
