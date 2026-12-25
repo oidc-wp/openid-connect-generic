@@ -1,4 +1,7 @@
 # OpenID Connect Generic Client #
+
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18704/badge)](https://www.bestpractices.dev/projects/18704)
+
 **Contributors:** [daggerhart](https://profiles.wordpress.org/daggerhart/), [michaelhull](https://profiles.wordpress.org/michaelhull/)  
 **Tags:** openid connect, oidc, sso, oauth2, authentication  
 **Requires at least:** 6.7  
