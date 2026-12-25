@@ -17,13 +17,9 @@
     "url": "https://github.com/oidc-wp/openid-connect-generic/issues"
   },
   "homepage": "https://github.com/oidc-wp/openid-connect-generic#readme",
-  "dependencies": {
-    "dev-require": "^0.1.0"
-  },
   "devDependencies": {
     "@floatwork/grunt-po2mo": "^0.4.1",
     "@ndigitals/grunt-checkrepo": "^0.2.5",
-    "check-node-version": "^4.2.1",
     "grunt": "~1.6.1",
     "grunt-checkbranch": "^1.0.4",
     "grunt-checktextdomain": "^1.0.1",
@@ -36,6 +32,15 @@
     "grunt-wp-i18n": "^1.0.3",
     "grunt-wp-readme-to-markdown": "^2.1.0",
     "load-grunt-tasks": "^3.5.2"
+  },
+  "overrides": {
+    "semver": "^7.8.6",
+    "grunt-checkbranch": {
+      "shelljs": "^0.8.5"
+    },
+    "grunt-gitinfo": {
+      "getobject": "^1.0.0"
+    }
   },
   "scripts": {
     "grunt": "node_modules/.bin/grunt",
