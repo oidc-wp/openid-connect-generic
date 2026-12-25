@@ -8,6 +8,8 @@ on:
     branches:
       - 'develop'
   branch_protection_rule:
+  # To see the effect of a change without waiting for the next scheduled run.
+  workflow_dispatch:
 
 # The Scorecard checks read repository data through the API.
 permissions: read-all
