@@ -3,6 +3,8 @@ name: Prepare & Deploy a Release
 on:
   release:
     types: [published]
+  # A manual run only builds the release files, to check them. It attests and deploys nothing.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,17 +12,19 @@ permissions:
 env:
   WP_MULTISITE: 0
   ACTION_VERSION: 3
+  SLUG: daggerhart-openid-connect-generic
 
 jobs:
-  release:
-    name: New Release
+  # Builds the release zip and its SBOM. No credentials and a read-only token.
+  build:
+    name: Build
 
     if: github.repository == 'oidc-wp/openid-connect-generic'
 
-    # Deploys wait for approval and use this environment's SVN credentials.
-    environment: wordpress-org
-
     runs-on: ubuntu-latest
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
     - name: Checkout Code
@@ -52,8 +56,133 @@ jobs:
     - name: NPM Install
       run: npm ci
 
+    - name: Set the Release Version
+      id: version
+      env:
+        RELEASE_TAG: ${{ github.event.release.tag_name }}
+      run: |
+        if [ -n "$RELEASE_TAG" ]; then
+          version="$RELEASE_TAG"
+        else
+          version="$(node -p "require('./package.json').version")-build"
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        mkdir -p "$RUNNER_TEMP/release-files"
+
+    # Runs before the build: the build moves php-jwt out of vendor/ into the
+    # plugin's own namespace, where the SBOM tool no longer finds it. The file
+    # is written outside the workspace so the build doesn't copy it into dist/.
+    - name: Generate the SBOM
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        composer install --no-dev --no-scripts --no-interaction
+        composer global config --no-plugins allow-plugins.cyclonedx/cyclonedx-php-composer true
+        composer global require --no-interaction cyclonedx/cyclonedx-php-composer:7.0.0
+        composer CycloneDX:make-sbom --omit=dev --output-format=JSON --output-reproducible --validate \
+          --mc-version="$VERSION" \
+          --output-file="$RUNNER_TEMP/release-files/$SLUG.$VERSION.cdx.json"
+
     - name: Prepare a WordPress.org Release
+      if: github.event_name == 'release'
       run: npm run release
+
+    # A manual run isn't on a tag, so it skips the release task's tag checks.
+    - name: Prepare a Test Build
+      if: github.event_name != 'release'
+      run: npx grunt checktextdomain clean shell:composer copy
+
+    - name: Zip the Release
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/zip"
+        cp -R dist "$RUNNER_TEMP/zip/$SLUG"
+        cd "$RUNNER_TEMP/zip"
+        zip -r -q -X "$RUNNER_TEMP/release-files/$SLUG.$VERSION.zip" "$SLUG"
+
+    - name: Upload the Release Files
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: release-files
+        path: ${{ runner.temp }}/release-files/
+        if-no-files-found: error
+
+  # Signs the zip and the SBOM and attaches them to the GitHub release. Holds
+  # the write permissions, and never sees the WordPress.org credentials.
+  attest:
+    name: Attest and Attach
+
+    needs: build
+
+    if: github.event_name == 'release'
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+    - name: Download the Release Files
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-files
+        path: release-files
+
+    - name: Attest Build Provenance
+      id: provenance
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: release-files/${{ env.SLUG }}.${{ needs.build.outputs.version }}.zip
+
+    - name: Attest the SBOM
+      uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+      with:
+        subject-path: release-files/${{ env.SLUG }}.${{ needs.build.outputs.version }}.zip
+        sbom-path: release-files/${{ env.SLUG }}.${{ needs.build.outputs.version }}.cdx.json
+
+    - name: Attach the Files to the Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ github.event.release.tag_name }}
+        VERSION: ${{ needs.build.outputs.version }}
+        PROVENANCE_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+      run: |
+        cp "$PROVENANCE_BUNDLE" "release-files/$SLUG.$VERSION.zip.sigstore.json"
+        gh release upload "$RELEASE_TAG" release-files/* --repo "$GITHUB_REPOSITORY"
+
+  # Deploys the same zip to WordPress.org, after approval.
+  deploy:
+    name: Deploy to WordPress.org
+
+    needs: build
+
+    if: github.event_name == 'release'
+
+    # Deploys wait for approval and use this environment's SVN credentials.
+    environment: wordpress-org
+
+    runs-on: ubuntu-latest
+
+    steps:
+    # For the listing images in .wordpress-org/.
+    - name: Checkout Code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Download the Release Files
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-files
+        path: ${{ runner.temp }}/release-files
+
+    - name: Unzip the Release
+      env:
+        VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        unzip -q "$RUNNER_TEMP/release-files/$SLUG.$VERSION.zip" -d "$RUNNER_TEMP/unzipped"
+        mv "$RUNNER_TEMP/unzipped/$SLUG" dist
 
     - name: WordPress.org Plugin Deploy
       uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
@@ -62,4 +191,3 @@ jobs:
         SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
         SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
         BUILD_DIR: dist/
-        SLUG: daggerhart-openid-connect-generic
