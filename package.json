@@ -26,20 +26,17 @@
     "grunt-cli": "^1.4.3",
     "grunt-contrib-clean": "^2.0.1",
     "grunt-contrib-copy": "^1.0.0",
-    "grunt-gitinfo": "^0.1.9",
+    "grunt-gitinfo": "^0.2.0",
     "grunt-shell": "^4.0.0",
     "grunt-version": "^3.0.1",
     "grunt-wp-i18n": "^1.0.3",
     "grunt-wp-readme-to-markdown": "^2.1.0",
-    "load-grunt-tasks": "^3.5.2"
+    "load-grunt-tasks": "^5.1.0"
   },
   "overrides": {
     "semver": "^7.8.6",
     "grunt-checkbranch": {
       "shelljs": "^0.8.5"
-    },
-    "grunt-gitinfo": {
-      "getobject": "^1.0.0"
     }
   },
   "scripts": {
