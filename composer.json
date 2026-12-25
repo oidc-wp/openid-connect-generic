@@ -1,7 +1,7 @@
 {
   "name": "daggerhart/openid-connect-generic",
   "type": "wordpress-plugin",
-  "license": "GPL-2.0-only",
+  "license": "GPL-2.0-or-later",
   "description": "OpenID Connect generic WordPress plugin.",
   "homepage": "https://github.com/oidc-wp/openid-connect-generic",
   "authors": [
