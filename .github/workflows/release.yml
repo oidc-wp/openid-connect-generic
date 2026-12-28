@@ -79,9 +79,16 @@ jobs:
         composer install --no-dev --no-scripts --no-interaction
         composer global config --no-plugins allow-plugins.cyclonedx/cyclonedx-php-composer true
         composer global require --no-interaction cyclonedx/cyclonedx-php-composer:7.0.0
-        composer CycloneDX:make-sbom --omit=dev --output-format=JSON --output-reproducible --validate \
+        composer CycloneDX:make-sbom --omit=dev --output-format=JSON --validate \
           --mc-version="$VERSION" \
           --output-file="$RUNNER_TEMP/release-files/$SLUG.$VERSION.cdx.json"
+
+    # The attest job refuses an SBOM without these fields, and manual runs skip that job.
+    # --output-reproducible leaves out the serial number.
+    - name: Check the SBOM Can Be Attested
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: jq -e '.bomFormat == "CycloneDX" and (.serialNumber | type == "string") and (.specVersion | type == "string")' "$RUNNER_TEMP/release-files/$SLUG.$VERSION.cdx.json"
 
     - name: Prepare a WordPress.org Release
       if: github.event_name == 'release'
