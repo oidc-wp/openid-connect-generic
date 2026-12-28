@@ -168,6 +168,10 @@
 	flex: 1;
 	min-width: 0;
 	margin: 0;
+}
+
+/* Square off the end of the field only while there's a button joined to it. */
+.oidc-field-with-button:has(.button:not([hidden])) .large-text {
 	border-top-right-radius: 0;
 	border-bottom-right-radius: 0;
 }

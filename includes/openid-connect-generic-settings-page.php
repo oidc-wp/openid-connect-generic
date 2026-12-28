@@ -1220,7 +1220,7 @@ class OpenID_Connect_Generic_Settings_Page {
 	 * Output a field to set, replace or remove a secret, such as the Client Secret.
 	 *
 	 * The secret itself is never printed in the page, not even hidden, so nobody can read it there.
-	 * The reveal button shows what is being typed.
+	 * The reveal button shows what is being entered, and only appears once something is.
 	 * Password managers are told to leave it alone, so they don't offer to fill it in or save it as a login.
 	 *
 	 * @param array $field The settings field definition array.
@@ -1264,9 +1264,9 @@ class OpenID_Connect_Generic_Settings_Page {
 				class="button oidc-secret-toggle"
 				aria-controls="<?php print esc_attr( $field['key'] ); ?>"
 				aria-pressed="false"
-				aria-label="<?php esc_attr_e( 'Show secret', 'daggerhart-openid-connect-generic' ); ?>"
-				data-label-show="<?php esc_attr_e( 'Show secret', 'daggerhart-openid-connect-generic' ); ?>"
-				data-label-hide="<?php esc_attr_e( 'Hide secret', 'daggerhart-openid-connect-generic' ); ?>"
+				aria-label="<?php esc_attr_e( 'Show what you entered', 'daggerhart-openid-connect-generic' ); ?>"
+				data-label-show="<?php esc_attr_e( 'Show what you entered', 'daggerhart-openid-connect-generic' ); ?>"
+				data-label-hide="<?php esc_attr_e( 'Hide what you entered', 'daggerhart-openid-connect-generic' ); ?>"
 				hidden>
 				<span class="dashicons dashicons-visibility" aria-hidden="true"></span>
 			</button>
