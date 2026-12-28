@@ -17,7 +17,7 @@
 * Improvement: Require `WP_ENVIRONMENT_TYPE` to be `local` before Disable SSL Verify takes effect, or before settings are imported from an `http://` discovery URL.
 * Improvement: Login shortcodes ignore the `client_id` and `redirect_uri` attributes, which the token request can't use, and `endpoint_login` must be on the configured identity provider.
 * Improvement: A JWKS key without an `alg` is only used with an algorithm of its own key type, and secp256k1 (`ES256K`) keys are supported.
-* Improvement: The JWKS URI setting and its log message explain what an empty JWKS URI means (#739).
+* Improvement: The JWKS URI setting, its log message and the admin notice explain what an empty JWKS URI means. The notice no longer says that logins without one will stop working (#739).
 * Improvement: The Identity Key setting is now called Username Key, which is what it sets (#714).
 * Improvement: Plugins can extend more of the plugin's classes. Protected members aren't a stable API and can change in any release.
 * Improvement: The settings and Logs pages link to the new documentation site, https://oidc-wp.github.io/ (#773).
