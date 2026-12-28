@@ -1636,8 +1636,7 @@ class OpenID_Connect_Generic_Settings_Page {
 		}
 
 		// Require HTTPS except in local development.
-		$is_local_dev = defined( 'WP_DEBUG' ) && WP_DEBUG === true &&
-			( ! defined( 'WP_ENVIRONMENT_TYPE' ) || WP_ENVIRONMENT_TYPE === 'local' );
+		$is_local_dev = defined( 'WP_DEBUG' ) && WP_DEBUG === true && 'local' === wp_get_environment_type();
 
 		if ( 'https' !== $parsed_url['scheme'] && ! $is_local_dev ) {
 			return new WP_Error(

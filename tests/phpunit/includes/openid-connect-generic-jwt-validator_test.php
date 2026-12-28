@@ -1086,11 +1086,32 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Cutting the logged body never splits a multibyte character, so the log entry still prints.
+	 * Bodies whose character at the 1024 byte limit is split, or ends right at it.
+	 *
+	 * @return array
 	 */
-	public function test_jwks_fetch_failure_log_keeps_multibyte_text_intact() {
+	public function multibyte_bodies() {
+		return array(
+			'2 bytes, split after 1' => array( 1023, 'é', 1023 ),
+			'3 bytes, split after 2' => array( 1022, '…', 1022 ),
+			'4 bytes, split after 3' => array( 1021, '😀', 1021 ),
+			'3 bytes, ends at the limit' => array( 1021, '…', 1024 ),
+			'4 bytes, ends at the limit' => array( 1020, '😀', 1024 ),
+		);
+	}
+
+	/**
+	 * Cutting the logged body never splits a multibyte character, so the log entry still prints.
+	 *
+	 * @dataProvider multibyte_bodies
+	 *
+	 * @param int    $before    How many single-byte characters come first.
+	 * @param string $character The character at the limit.
+	 * @param int    $expected  The bytes kept.
+	 */
+	public function test_jwks_fetch_failure_log_keeps_multibyte_text_intact( $before, $character, $expected ) {
 		$jwks_uri = 'https://example.com/jwks';
-		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( str_repeat( 'a', 1023 ) . 'é…', 403 ) ) );
+		$this->mock_jwks_responses( $jwks_uri, array( $this->jwks_response( str_repeat( 'a', $before ) . $character . 'bbb', 403 ) ) );
 		$logged = array();
 		$this->logger->method( 'log' )->willReturnCallback(
 			function ( $data ) use ( &$logged ) {
@@ -1101,6 +1122,7 @@ class OpenID_Connect_Generic_JWT_Validator_Test extends WP_UnitTestCase {
 
 		$this->create_validator( $jwks_uri )->validate_id_token( $this->create_jwt_token( $this->create_valid_payload() ) );
 
+		$this->assertSame( $expected, strlen( $logged[0]['body'] ) );
 		$this->assertTrue( mb_check_encoding( $logged[0]['body'], 'UTF-8' ) );
 		$this->assertNotSame( '', esc_html( print_r( $logged[0], true ) ) );
 	}
