@@ -1240,10 +1240,10 @@ class OpenID_Connect_Generic_Settings_Page {
 				aria-describedby="<?php print esc_attr( $field['key'] ); ?>-status"
 				value="<?php print $is_set ? 'secret' : ''; ?>">
 			<?php
+			$this->do_field_description( $field );
 			$this->do_secret_status( $field );
 			// A disabled field isn't submitted, which must not clear a secret stored in the database.
 			$this->do_keep_secret_input( $field );
-			$this->do_field_description( $field );
 			return;
 		}
 		?>
@@ -1272,6 +1272,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			</button>
 		</span>
 		<?php
+		$this->do_field_description( $field );
 		$this->do_secret_status( $field );
 		$this->do_keep_secret_input( $field );
 
@@ -1285,8 +1286,6 @@ class OpenID_Connect_Generic_Settings_Page {
 			</p>
 			<?php
 		}
-
-		$this->do_field_description( $field );
 	}
 
 	/**
