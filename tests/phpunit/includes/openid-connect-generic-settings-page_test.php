@@ -455,7 +455,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			'connection' => array( 'client_id', 'client_secret', 'scope', 'acr_values', 'endpoint_login', 'endpoint_token', 'endpoint_userinfo', 'endpoint_end_session', 'endpoint_jwks', 'issuer', 'jwks_cache_ttl', 'alternate_redirect_uri' ),
 			'urls'       => array( 'redirect_uri', 'post_logout_redirect', 'post_logout_redirect_woocommerce', 'backchannel_logout_url', 'login_link' ),
 			'login'      => array( 'login_type', 'login_button_text', 'login_button_icon', 'woocommerce_login', 'password_login' ),
-			'users'      => array( 'identity_key', 'identify_with_username', 'link_existing_users', 'link_unverified_users', 'create_if_does_not_exist', 'nickname_key', 'email_format', 'displayname_format', 'redirect_user_back', 'token_refresh_enable', 'backchannel_logout', 'redirect_on_logout' ),
+			'users'      => array( 'identity_key', 'identify_with_username', 'link_existing_users', 'link_unverified_users', 'create_if_does_not_exist', 'nickname_key', 'email_format', 'displayname_format', 'redirect_user_back', 'token_refresh_enable', 'backchannel_logout' ),
 			'privacy'    => array( 'enforce_privacy' ),
 			'advanced'   => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce', 'no_sslverify', 'allow_internal_idp' ),
 			'logs'       => array( 'enable_logging', 'log_limit', 'verbose_logging' ),
