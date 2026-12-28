@@ -1,6 +1,6 @@
 {
   "name": "openid-connect-generic",
-  "version": "3.12.1",
+  "version": "3.13.0",
   "description": "OpenID Connect generic WordPress plugin.",
   "main": "Gruntfile.js",
   "repository": {
@@ -12,30 +12,32 @@
     "openid"
   ],
   "author": "Jonathan Daggerhart",
-  "license": "GPL-2.0-only",
+  "license": "GPL-2.0-or-later",
   "bugs": {
     "url": "https://github.com/oidc-wp/openid-connect-generic/issues"
   },
   "homepage": "https://github.com/oidc-wp/openid-connect-generic#readme",
-  "dependencies": {
-    "dev-require": "^0.1.0"
-  },
   "devDependencies": {
     "@floatwork/grunt-po2mo": "^0.4.1",
     "@ndigitals/grunt-checkrepo": "^0.2.5",
-    "check-node-version": "^4.2.1",
     "grunt": "~1.6.1",
     "grunt-checkbranch": "^1.0.4",
     "grunt-checktextdomain": "^1.0.1",
     "grunt-cli": "^1.4.3",
     "grunt-contrib-clean": "^2.0.1",
     "grunt-contrib-copy": "^1.0.0",
-    "grunt-gitinfo": "^0.1.9",
+    "grunt-gitinfo": "^0.2.0",
     "grunt-shell": "^4.0.0",
     "grunt-version": "^3.0.1",
     "grunt-wp-i18n": "^1.0.3",
     "grunt-wp-readme-to-markdown": "^2.1.0",
-    "load-grunt-tasks": "^3.5.2"
+    "load-grunt-tasks": "^5.1.0"
+  },
+  "overrides": {
+    "semver": "^7.8.6",
+    "grunt-checkbranch": {
+      "shelljs": "^0.8.5"
+    }
   },
   "scripts": {
     "grunt": "node_modules/.bin/grunt",

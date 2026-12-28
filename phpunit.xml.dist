@@ -4,6 +4,7 @@
     <include>
 			<file>openid-connect-generic.php</file>
       <directory suffix=".php">includes/</directory>
+      <directory suffix=".php">src/</directory>
     </include>
     <report>
       <clover outputFile="clover.xml"/>
@@ -18,6 +19,9 @@
 		</testsuite>
     <testsuite name="Includes">
       <directory suffix="_test.php">./tests/phpunit/includes/</directory>
+    </testsuite>
+    <testsuite name="Src">
+      <directory suffix="Test.php">./tests/phpunit/src/</directory>
     </testsuite>
   </testsuites>
   <logging/>

@@ -1,7 +1,7 @@
 {
   "name": "daggerhart/openid-connect-generic",
   "type": "wordpress-plugin",
-  "license": "GPL-2.0-only",
+  "license": "GPL-2.0-or-later",
   "description": "OpenID Connect generic WordPress plugin.",
   "homepage": "https://github.com/oidc-wp/openid-connect-generic",
   "authors": [
@@ -68,29 +68,36 @@
       "includes/openid-connect-generic-client-wrapper.php",
       "includes/openid-connect-generic-jwt-validator.php",
       "includes/openid-connect-generic-login-form.php",
+      "includes/openid-connect-generic-login-preview.php",
       "includes/openid-connect-generic-option-logger.php",
       "includes/openid-connect-generic-option-settings.php",
       "includes/openid-connect-generic-settings-page.php"
-    ]
+    ],
+    "psr-4": {
+      "OpenIdConnectGeneric\\": "src/"
+    }
   },
   "scripts": {
     "install-codestandards": [
       "PHPCSStandards\\Composer\\Plugin\\Installers\\PHPCodeSniffer\\Plugin::run"
     ],
     "post-install-cmd": [
-      "@install-codestandards"
+      "@install-codestandards",
+      "@prefix-dependencies"
     ],
     "post-update-cmd": [
-      "@install-codestandards"
+      "@install-codestandards",
+      "@prefix-dependencies"
     ],
     "phpcs": "vendor/bin/phpcs",
     "phpcbf": "vendor/bin/phpcbf",
-    "phpstan": "vendor/bin/phpstan --memory-limit=1024M",
+    "phpstan": "vendor/bin/phpstan --memory-limit=2G",
     "phpunit": "vendor/bin/phpunit",
     "coverage": "@phpunit --coverage-text",
     "lint": "@phpcs --report=full",
     "lint-fix": "@phpcbf",
-    "analyze": "@phpstan analyze"
+    "analyze": "@phpstan analyze",
+    "prefix-dependencies": "@php scripts/prefix-dependencies.php"
   },
   "extra": {
     "wordpress-install-dir": "tools/local-env/wp",
@@ -105,6 +112,17 @@
         "type:wordpress-theme"
       ]
     },
-    "phpcodesniffer-search-depth": 5
+    "phpcodesniffer-search-depth": 5,
+    "strauss": {
+      "target_directory": "vendor-prefixed",
+      "namespace_prefix": "OpenIdConnectGeneric\\Vendor\\",
+      "classmap_prefix": "OpenIdConnectGeneric_Vendor_",
+      "constant_prefix": "OIDCG_VENDOR_",
+      "packages": [
+        "firebase/php-jwt"
+      ],
+      "update_call_sites": false,
+      "delete_vendor_packages": true
+    }
   }
 }

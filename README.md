@@ -1,25 +1,32 @@
 # OpenID Connect Generic Client #
+
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18704/badge)](https://www.bestpractices.dev/projects/18704)
+
 **Contributors:** [daggerhart](https://profiles.wordpress.org/daggerhart/), [michaelhull](https://profiles.wordpress.org/michaelhull/)  
 **Tags:** openid connect, oidc, sso, oauth2, authentication  
 **Requires at least:** 6.7  
 **Tested up to:** 7.2  
-**Stable tag:** 3.12.1  
+**Stable tag:** 3.13.0  
 **Requires PHP:** 8.2  
 **License:** GPLv2 or later  
 **License URI:** http://www.gnu.org/licenses/gpl-2.0.html  
 
-A simple client that provides SSO or opt-in authentication against a generic OAuth2 Server implementation.
+Let users log in to WordPress with your OpenID Connect identity provider, automatically (SSO) or with a login button.
 
 ## Description ##
 
-This plugin allows to authenticate users against OpenID Connect OAuth2 API with Authorization Code Flow.
-Once installed, it can be configured to automatically authenticate users (SSO), or provide a "Login with OpenID Connect"
-button on the login form. After consent has been obtained, an existing user is automatically logged into WordPress, while
-new users are created in WordPress database.
+Connect WordPress to an OpenID Connect identity provider, such as Keycloak, Microsoft Entra ID, Amazon Cognito or your own server. Users log in with the account they already have there, using the Authorization Code Flow.
 
-Much of the documentation can be found on the Settings > OpenID Connect Generic dashboard page.
+* Send users straight to your identity provider, or add a button to the login form, WooCommerce or any page.
+* Import your provider's endpoints from its discovery document.
+* Create new users at their first login, or link existing accounts.
+* Limit or turn off password logins.
+* Verify token signatures, use PKCE, and support back-channel logout.
+* Set almost everything with constants, and change how it works with hooks.
 
-Please submit issues to the Github repo: https://github.com/oidc-wp/openid-connect-generic
+**Documentation:** [oidc-wp.github.io](https://oidc-wp.github.io/)
+
+**Bug reports and feature requests:** [GitHub issues](https://github.com/oidc-wp/openid-connect-generic/issues)
 
 ## Installation ##
 
@@ -39,25 +46,42 @@ Clone the repository and run `composer install --no-dev` in the plugin folder be
 
 ## Frequently Asked Questions ##
 
-### What is the client's Redirect URI? ###
+### Which identity providers work? ###
 
-Most OAuth2 servers will require whitelisting a set of redirect URIs for security purposes. The Redirect URI provided
-by this client is like so:  https://example.com/wp-admin/admin-ajax.php?action=openid-connect-authorize
+Any provider that supports OpenID Connect with the Authorization Code Flow. There are [setup guides for common ones](https://oidc-wp.github.io/identity-providers/).
 
-Replace `example.com` with your domain name and path to WordPress.
+### What is the Redirect URI? ###
 
-### Can I change the client's Redirect URI? ###
+The address your identity provider sends users back to after they log in. Copy it from Settings > OpenID Connect Client and add it to your provider's list of allowed redirect URIs. By default it looks like `https://example.com/wp-admin/admin-ajax.php?action=openid-connect-authorize`.
 
-Some OAuth2 servers do not allow for a client redirect URI to contain a query string. The default URI provided by
-this module leverages WordPress's `admin-ajax.php` endpoint as an easy way to provide a route that does not include
-HTML, but this will naturally involve a query string. Fortunately, this plugin provides a setting that will make use of
-an alternate redirect URI that does not include a query string.
+### My provider doesn't allow a query string in the Redirect URI. What can I do? ###
 
-On the settings page for this plugin (Dashboard > Settings > OpenID Connect Generic) there is a checkbox for
-**Alternate Redirect URI**. When checked, the plugin will use the Redirect URI
-`https://example.com/openid-connect-authorize`.
+Turn on Alternate Redirect URI in the plugin's settings. The address becomes `https://example.com/openid-connect-authorize`.
+
+This needs permalinks: under Settings > Permalinks, choose any structure except Plain. After turning the setting on, open that page and click Save Changes, or the new address returns a "not found" error. See [Alternate Redirect URI](https://oidc-wp.github.io/configure/settings/#alternate-redirect-uri).
+
+### Login isn't working. Where do I start? ###
+
+Turn on Enable Logging in the plugin's settings, try again, and look at the Logs page. Then see [Troubleshooting](https://oidc-wp.github.io/troubleshooting/).
+
+### Can I map roles or change user data at login? ###
+
+Yes, with the plugin's hooks. See the [code examples](https://oidc-wp.github.io/extend/code-examples/).
+
+## Screenshots ##
+
+1. The login button on the WordPress login page.
+2. A login link on a page, added with a shortcode (unstyled).
+3. Connection settings, with the client secret hidden.
+4. Choose how users are matched, created and linked.
+5. The addresses to register with your identity provider.
+6. The Logs page, with filters and search.
 
 ## Upgrade Notice ##
+
+### 3.13.0 ###
+
+The login button shortcode is now hidden from logged-in users, Enforce Privacy covers the REST API, and Disable SSL Verify needs WP_ENVIRONMENT_TYPE set to local. Upgrade notes are in the GitHub release. Code changes and deprecations: https://github.com/oidc-wp/openid-connect-generic/discussions/765
 
 ### 3.12.1 ###
 
@@ -88,6 +112,35 @@ SECURITY UPDATE: Hardens login and account linking. Requires PHP 8.0. If you use
 SECURITY UPDATE: 3.11.x branch - Fixes authentication vulnerabilities including JWT signature bypass and SSRF protection. Update immediately and configure JWKS endpoint in settings.
 
 ## Changelog ##
+
+### 3.13.0 ###
+
+* Feature: New Password Login setting requires OpenID Connect for users linked to the identity provider, or for every role not ticked under Roles Allowed to Use a Password. Application Passwords keep working (#263).
+* Feature: Back-channel logout. With the new Back-Channel Logout setting, the identity provider can end a user's WordPress sessions. New action `openid-connect-generic-backchannel-logout` (#205).
+* Feature: New WooCommerce Login setting shows the login button on the My Account page and at checkout, or sends logged-out visitors on My Account straight to the identity provider (#93).
+* Feature: The settings page is organized into tabs, and its Help panel lists every `OIDC_*` constant and which are set (#717, #721).
+* Feature: Almost every setting can now be set with a constant (#517). Disable SSL Verify and Allow Internal IDP can't, because they turn off security checks. `OIDC_HIDE_DISCOVERY_IMPORT` or the `openid-connect-generic-show-discovery-import` filter hides the discovery document import.
+* Feature: Logs have their own page, with filters, search and a summary, and are kept in their own database table. New Verbose Logging setting, off by default, for routine events. The default Log Limit is now 10,000 entries (#754).
+* Feature: With Enforce Privacy on, visitors who aren't logged in are refused by the REST API, and comments, pingbacks and trackbacks are closed to them (#504). New filters `openid-connect-generic-private-site-allowed-public` and `openid-connect-generic-private-site-rest-allowed-public` keep chosen requests public (#494).
+* Feature: The `[openid_connect_generic_login_button]` shortcode shows its button only to logged-out visitors. Add `show_to="everyone"` to show it to everyone (#159).
+* Feature: New `openid-connect-generic-auto-login-skip-actions` filter keeps chosen `wp-login.php` screens, such as password reset, out of Auto Login (#447).
+* Improvement: The saved Client Secret is no longer in the settings page. The page shows whether one is set, and its last four characters if it's long enough (#574).
+* Improvement: When the identity provider has ended a user's session, the login page says the session has expired instead of showing an error (#320).
+* Improvement: The bundled php-jwt library is under the plugin's own namespace, so another plugin's copy can't replace it (#749).
+* Improvement: Require `WP_ENVIRONMENT_TYPE` to be `local` before Disable SSL Verify takes effect, or before settings are imported from an `http://` discovery URL.
+* Improvement: Login shortcodes ignore the `client_id` and `redirect_uri` attributes, which the token request can't use, and `endpoint_login` must be on the configured identity provider.
+* Improvement: A JWKS key without an `alg` is only used with an algorithm of its own key type, and secp256k1 (`ES256K`) keys are supported.
+* Improvement: The JWKS URI setting, its log message and the admin notice explain what an empty JWKS URI means. The notice no longer says that logins without one will stop working (#739).
+* Improvement: The Identity Key setting is now called Username Key, which is what it sets (#714).
+* Improvement: Plugins can extend more of the plugin's classes. Protected members aren't a stable API and can change in any release.
+* Improvement: The settings and Logs pages link to the new documentation site, https://oidc-wp.github.io/ (#773).
+* Fix: Login errors are shown when another plugin adds a query string to the login URL. With Auto Login, users were sent straight back to the identity provider.
+* Fix: An identity provider error response in an unexpected format is shown as a login error instead of crashing the request.
+* Fix: A new Client Secret is saved as entered, apart from spaces and line breaks at the ends. Characters such as `%` and `<` could be changed before.
+* Fix: On servers without PHP's `mbstring` extension, logins crashed when the identity provider's keys couldn't be fetched.
+* Fix: Importing a discovery document no longer changes settings that constants set.
+* Removed: The "Redirect to the login screen when session is expired" setting and its `OIDC_REDIRECT_ON_LOGOUT` constant, which have had no effect since 3.10.1.
+* Deprecated: The `openid-connect-login-button` and `openid-connect-login-button-icon` CSS classes, and the `OpenID_Connect_Generic_Option_Logger` class's `OPTION_NAME`, `get_option_name()`, `get_logs_table()` and use outside the plugin. They will be removed in 4.0.0: https://github.com/oidc-wp/openid-connect-generic/discussions/765
 
 ### 3.12.1 ###
 

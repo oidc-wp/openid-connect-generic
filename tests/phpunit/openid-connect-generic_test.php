@@ -407,4 +407,456 @@ class OpenID_Connect_Generic_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'dependencies are missing', $output );
 		$this->assertStringContainsString( '<code>composer install --no-dev</code>', $output );
 	}
+
+	/**
+	 * Test the auth URL shortcode callback escapes the URL for HTML.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_auth_url_shortcode_is_escaped() {
+
+		$client_wrapper = $this->oidc_plugin->client_wrapper;
+		$mock = $this->createMock( OpenID_Connect_Generic_Client_Wrapper::class );
+		$mock->method( 'sanitize_shortcode_atts' )->willReturnArgument( 0 );
+		// Shortcodes pass '' when there are no attributes.
+		$mock->method( 'get_authentication_url' )
+			->with( '' )
+			->willReturn( 'https://idp.example.com/authorize?response_type=code&scope=openid&state=abc' );
+		$this->oidc_plugin->client_wrapper = $mock;
+
+		$output = $this->oidc_plugin->make_auth_url( '' );
+
+		$this->oidc_plugin->client_wrapper = $client_wrapper;
+
+		$this->assertSame( 'https://idp.example.com/authorize?response_type=code&#038;scope=openid&#038;state=abc', $output );
+
+	}
+
+	/**
+	 * Run init() on a new plugin instance with a settings filter, and return the settings the instance holds afterwards.
+	 *
+	 * The constructor replaces the plugin instance, so the running one is put back afterwards.
+	 *
+	 * @param OpenID_Connect_Generic_Option_Settings $settings The settings to construct the plugin with.
+	 * @param callable                               $callback The 'openid-connect-generic-settings' callback.
+	 *
+	 * @return OpenID_Connect_Generic_Option_Settings
+	 */
+	private function init_with_settings_filter( $settings, $callback ) {
+
+		$previous = OpenID_Connect_Generic::instance();
+		$instance = new ReflectionProperty( OpenID_Connect_Generic::class, '_instance' );
+		$instance->setAccessible( true );
+		$property = new ReflectionProperty( OpenID_Connect_Generic::class, 'settings' );
+		$property->setAccessible( true );
+
+		add_filter( 'openid-connect-generic-settings', $callback );
+
+		try {
+			$plugin = new OpenID_Connect_Generic( $settings, new OpenID_Connect_Generic_Option_Logger( null, null, null, true ) );
+			$plugin->init();
+			return $property->getValue( $plugin );
+		} finally {
+			remove_filter( 'openid-connect-generic-settings', $callback );
+			$instance->setValue( null, $previous );
+		}
+
+	}
+
+	/**
+	 * Test the settings filter fires once in init() with the plugin's settings object.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_settings_filter_receives_settings_in_init() {
+
+		$settings = new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'original' ) );
+		$received = array();
+
+		$this->init_with_settings_filter(
+			$settings,
+			function ( $value ) use ( &$received ) {
+				$received[] = $value;
+				return $value;
+			}
+		);
+
+		$this->assertCount( 1, $received );
+		$this->assertSame( $settings, $received[0] );
+
+	}
+
+	/**
+	 * Test a settings object returned by the filter replaces the plugin's settings.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_settings_filter_replacement_takes_effect() {
+
+		$replacement = new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'replaced' ) );
+
+		$result = $this->init_with_settings_filter(
+			new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'original' ) ),
+			function () use ( $replacement ) {
+				return $replacement;
+			}
+		);
+
+		$this->assertSame( $replacement, $result );
+
+	}
+
+	/**
+	 * Test a change the filter makes to the settings object in place is kept.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_settings_filter_change_in_place_takes_effect() {
+
+		$result = $this->init_with_settings_filter(
+			new OpenID_Connect_Generic_Option_Settings( array( 'client_id' => 'original' ) ),
+			function ( $settings ) {
+				$settings->client_id = 'changed';
+				return $settings;
+			}
+		);
+
+		$this->assertSame( 'changed', $result->client_id );
+
+	}
+
+	/**
+	 * Test the plugin's own logger raises no deprecation notice, and writes to the log table through the deprecated class.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_plugin_logger_is_not_deprecated_for_the_plugin() {
+
+		$logger = new OpenID_Connect_Generic_Option_Logger( 'error', true, 5, true );
+		$logger->clear_logs();
+
+		$this->assertTrue( $logger->log( 'from the plugin' ) );
+		$this->assertSame( array( 'from the plugin' ), wp_list_pluck( $logger->get_logs(), 'data' ) );
+		$this->assertSame( 'error', $logger->get_logs()[0]['type'] );
+
+	}
+
+	/**
+	 * Test the plugin's bootstrap builds its logger without the deprecation notice outside code gets.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_bootstrap_logger_raises_no_deprecation() {
+
+		OpenID_Connect_Generic::bootstrap();
+
+		$this->assertNotContains( 'OpenID_Connect_Generic_Option_Logger', $this->caught_deprecated );
+
+	}
+
+	/**
+	 * Build a plugin instance with its own privacy setting, keeping the running instance.
+	 *
+	 * @param int $enforce_privacy The enforce_privacy setting.
+	 *
+	 * @return OpenID_Connect_Generic
+	 */
+	private function create_privacy_plugin( $enforce_privacy ) {
+
+		$previous = OpenID_Connect_Generic::instance();
+		$plugin = new OpenID_Connect_Generic(
+			new OpenID_Connect_Generic_Option_Settings( array( 'enforce_privacy' => $enforce_privacy ) ),
+			new OpenID_Connect_Generic_Option_Logger( null, null, null, true )
+		);
+
+		$instance = new ReflectionProperty( OpenID_Connect_Generic::class, '_instance' );
+		$instance->setAccessible( true );
+		$instance->setValue( null, $previous );
+
+		return $plugin;
+
+	}
+
+	/**
+	 * Run the privacy redirect, stopping at the redirect before its exit.
+	 *
+	 * @param OpenID_Connect_Generic $plugin The plugin instance.
+	 *
+	 * @return string|null The redirect location, or null when there was no redirect.
+	 */
+	private function get_privacy_redirect( $plugin ) {
+
+		$stop = function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $stop );
+
+		try {
+			$plugin->enforce_privacy_redirect();
+			return null;
+		} catch ( RuntimeException $redirect ) {
+			return $redirect->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+		}
+
+	}
+
+	/**
+	 * Test a logged out visitor is sent to the login page when privacy is enforced.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_redirects_logged_out_visitor() {
+
+		wp_set_current_user( 0 );
+
+		$location = $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) );
+
+		$this->assertNotNull( $location );
+		$this->assertStringStartsWith( wp_login_url(), $location );
+
+	}
+
+	/**
+	 * Test the main class's redirect callback keeps a request public when the filter returns true.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_redirect_allows_filtered_request() {
+
+		wp_set_current_user( 0 );
+		add_filter( 'openid-connect-generic-private-site-allowed-public', '__return_true' );
+
+		$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+
+	}
+
+	/**
+	 * Test a logged in user is not redirected when privacy is enforced.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_leaves_logged_in_user() {
+
+		wp_set_current_user( self::factory()->user->create() );
+
+		$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+
+	}
+
+	/**
+	 * Test nobody is redirected when privacy is not enforced.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_off_leaves_logged_out_visitor() {
+
+		wp_set_current_user( 0 );
+
+		$this->assertNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 0 ) ) );
+
+	}
+
+	/**
+	 * Test the authorize action outside an ajax request is still redirected.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_privacy_redirects_authorize_action_outside_ajax() {
+
+		wp_set_current_user( 0 );
+		$_GET['action'] = 'openid-connect-authorize';
+
+		$this->assertNotNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+
+	}
+
+	/**
+	 * Test a front-end request is redirected whatever its action; the login callback's ajax requests never reach the redirect.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_privacy_redirects_front_end_request_with_authorize_action() {
+
+		define( 'DOING_AJAX', true );
+		wp_set_current_user( 0 );
+		$_GET['action'] = 'openid-connect-authorize';
+
+		$this->assertNotNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+
+	}
+
+	/**
+	 * Test other ajax actions, and ajax requests without an action, are redirected.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_privacy_redirects_other_ajax_actions() {
+
+		define( 'DOING_AJAX', true );
+		wp_set_current_user( 0 );
+		$plugin = $this->create_privacy_plugin( 1 );
+
+		unset( $_GET['action'] );
+		$this->assertNotNull( $this->get_privacy_redirect( $plugin ) );
+
+		$_GET['action'] = 'heartbeat';
+		$this->assertNotNull( $this->get_privacy_redirect( $plugin ) );
+
+		$_GET['action'] = array( 'openid-connect-authorize' );
+		$this->assertNotNull( $this->get_privacy_redirect( $plugin ) );
+
+	}
+
+	/**
+	 * Test a false DOING_AJAX does not count as an ajax request.
+	 *
+	 * @group PluginTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_privacy_redirects_authorize_action_when_doing_ajax_false() {
+
+		define( 'DOING_AJAX', false );
+		wp_set_current_user( 0 );
+		$_GET['action'] = 'openid-connect-authorize';
+
+		$this->assertNotNull( $this->get_privacy_redirect( $this->create_privacy_plugin( 1 ) ) );
+
+	}
+
+	/**
+	 * Feed filters the privacy callback replaces content on.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function privacy_feed_filters() {
+		return array(
+			'the_content_feed' => array( 'the_content_feed' ),
+			'the_excerpt_rss'  => array( 'the_excerpt_rss' ),
+			'comment_text_rss' => array( 'comment_text_rss' ),
+		);
+	}
+
+	/**
+	 * Test feed content is replaced for logged out visitors when privacy is enforced, and kept otherwise, through each hooked feed filter.
+	 *
+	 * @group PluginTests
+	 *
+	 * @dataProvider privacy_feed_filters
+	 *
+	 * @param string $hook The feed filter.
+	 */
+	public function test_privacy_feed_hides_content_from_logged_out_visitor( $hook ) {
+
+		wp_set_current_user( 0 );
+		$this->assertSame( 'Private site', $this->create_privacy_plugin( 1 )->enforce_privacy_feeds( 'Secret' ) );
+
+		// The hooked instance applies its own settings to the feed filter.
+		$plugin = $this->find_hooked_plugin( $hook, 'enforce_privacy_feeds', 999 );
+		$this->assertNotNull( $plugin, $hook );
+		$property = new ReflectionProperty( OpenID_Connect_Generic::class, 'settings' );
+		$property->setAccessible( true );
+		$settings = $property->getValue( $plugin );
+		$enforce_privacy = $settings->enforce_privacy;
+		$settings->enforce_privacy = 1;
+
+		try {
+			$this->assertSame( 'Private site', apply_filters( $hook, 'Secret' ) );
+
+			wp_set_current_user( self::factory()->user->create() );
+			$this->assertSame( 'Secret', apply_filters( $hook, 'Secret' ) );
+
+			wp_set_current_user( 0 );
+			$settings->enforce_privacy = 0;
+			$this->assertSame( 'Secret', apply_filters( $hook, 'Secret' ) );
+		} finally {
+			$settings->enforce_privacy = $enforce_privacy;
+		}
+
+	}
+
+	/**
+	 * Test feed content is kept for logged in users when privacy is enforced.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_feed_keeps_content_for_logged_in_user() {
+
+		wp_set_current_user( self::factory()->user->create() );
+
+		$this->assertSame( 'Secret', $this->create_privacy_plugin( 1 )->enforce_privacy_feeds( 'Secret' ) );
+
+	}
+
+	/**
+	 * Test feed content is kept, whatever its type, when privacy is not enforced.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_off_keeps_feed_content() {
+
+		wp_set_current_user( 0 );
+		$plugin = $this->create_privacy_plugin( 0 );
+
+		$this->assertSame( 'Secret', $plugin->enforce_privacy_feeds( 'Secret' ) );
+		$this->assertNull( $plugin->enforce_privacy_feeds( null ) );
+
+	}
+
+	/**
+	 * Find the plugin's callback for a method on a WordPress hook at a priority.
+	 *
+	 * @param string $hook     The WordPress hook.
+	 * @param string $method   The main class method.
+	 * @param int    $priority The priority.
+	 *
+	 * @return OpenID_Connect_Generic|null The object the method is hooked on, or null when it is not hooked.
+	 */
+	private function find_hooked_plugin( $hook, $method, $priority ) {
+
+		$callbacks = isset( $GLOBALS['wp_filter'][ $hook ]->callbacks[ $priority ] ) ? $GLOBALS['wp_filter'][ $hook ]->callbacks[ $priority ] : array();
+		foreach ( $callbacks as $callback ) {
+			if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof OpenID_Connect_Generic && $method === $callback['function'][1] ) {
+				return $callback['function'][0];
+			}
+		}
+		return null;
+
+	}
+
+	/**
+	 * Test the privacy callbacks stay on the main class at their priorities, so remove_action() and remove_filter() keep working.
+	 *
+	 * @group PluginTests
+	 */
+	public function test_privacy_callbacks_are_hooked_on_main_class() {
+
+		$plugin = $this->find_hooked_plugin( 'template_redirect', 'enforce_privacy_redirect', 0 );
+		$this->assertInstanceOf( OpenID_Connect_Generic::class, $plugin );
+
+		foreach ( array( 'the_content_feed', 'the_excerpt_rss', 'comment_text_rss' ) as $hook ) {
+			$this->assertSame( $plugin, $this->find_hooked_plugin( $hook, 'enforce_privacy_feeds', 999 ), $hook );
+		}
+
+		remove_action( 'template_redirect', array( $plugin, 'enforce_privacy_redirect' ), 0 );
+		$this->assertFalse( has_action( 'template_redirect', array( $plugin, 'enforce_privacy_redirect' ) ) );
+		add_action( 'template_redirect', array( $plugin, 'enforce_privacy_redirect' ), 0 );
+
+	}
+
 }

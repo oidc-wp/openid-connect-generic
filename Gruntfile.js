@@ -46,6 +46,8 @@ module.exports = function (grunt) {
 					'!tests/**', '!scripts/**', '!phpunit.xml', '!phpunit.xml.dist', //unit testing
 					'!composer.lock', '!composer.phar', '!composer.json', //composer config files (vendor/ is included)
 					'!vendor/bin/**', //composer bin directory
+					'!vendor/composer/autoload_aliases.php', // Strauss's development-only aliases
+					'!bin/**', // Strauss, downloaded for the build
 					'!wordpress/**',
 					'!.*', '!**/*~', //hidden files
 					'!CHANGELOG.md',
@@ -81,6 +83,13 @@ module.exports = function (grunt) {
 
 		wp_readme_to_markdown: {
 			dest: {
+				options: {
+					// Badges are for the GitHub page only, so they're added here and not in readme.txt.
+					post_convert: function (readme) {
+						var badges = '[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18704/badge)](https://www.bestpractices.dev/projects/18704)';
+						return readme.replace(/^(# .+ #\n)/, '$1\n' + badges + '\n\n');
+					}
+				},
 				files: {
 					'README.md': 'readme.txt'
 				}

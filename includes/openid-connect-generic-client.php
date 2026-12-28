@@ -9,6 +9,8 @@
  * @license   http://www.gnu.org/licenses/gpl-2.0.txt GPL-2.0+
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
  * OpenID_Connect_Generic_Client class.
  *
@@ -348,7 +350,7 @@ class OpenID_Connect_Generic_Client {
 		$start_time = microtime( true );
 		$response   = $this->http_post( $this->endpoint_token, $request );
 		$end_time   = microtime( true );
-		$this->logger->log( $this->endpoint_token, 'request_authentication_token', $end_time - $start_time );
+		$this->logger->log( $this->endpoint_token, 'token-request', $end_time - $start_time );
 
 		if ( is_wp_error( $response ) ) {
 			$response->add( 'request_authentication_token', __( 'Request for authentication token failed.', 'daggerhart-openid-connect-generic' ) );
@@ -381,7 +383,7 @@ class OpenID_Connect_Generic_Client {
 		$start_time = microtime( true );
 		$response   = $this->http_post( $this->endpoint_token, $request );
 		$end_time   = microtime( true );
-		$this->logger->log( $this->endpoint_token, 'request_new_tokens', $end_time - $start_time );
+		$this->logger->log( $this->endpoint_token, 'token-refresh', $end_time - $start_time );
 
 		if ( is_wp_error( $response ) ) {
 			$response->add( 'refresh_token', __( 'Refresh token failed.', 'daggerhart-openid-connect-generic' ) );
@@ -406,15 +408,17 @@ class OpenID_Connect_Generic_Client {
 		$token_response = json_decode( $token_result['body'], true );
 
 		// Check that the token response body was able to be parsed.
-		if ( is_null( $token_response ) ) {
+		if ( ! is_array( $token_response ) ) {
 			return new WP_Error( 'invalid-token', __( 'Invalid token.', 'daggerhart-openid-connect-generic' ), $token_result );
 		}
 
 		if ( isset( $token_response['error'] ) ) {
-			$error = $token_response['error'];
-			$error_description = $error;
-			if ( isset( $token_response['error_description'] ) ) {
-				$error_description = $token_response['error_description'];
+			// The specification requires text, but some providers send an object. WP_Error discards everything when its code is empty.
+			$has_error_code = is_scalar( $token_response['error'] ) && ! empty( $token_response['error'] );
+			$error = $has_error_code ? (string) $token_response['error'] : 'invalid-token';
+			$error_description = $has_error_code ? $error : __( 'Invalid token.', 'daggerhart-openid-connect-generic' );
+			if ( isset( $token_response['error_description'] ) && is_scalar( $token_response['error_description'] ) ) {
+				$error_description = (string) $token_response['error_description'];
 			}
 			return new WP_Error( $error, $error_description, $token_result );
 		}
@@ -458,7 +462,7 @@ class OpenID_Connect_Generic_Client {
 		}
 
 		$end_time = microtime( true );
-		$this->logger->log( $this->endpoint_userinfo, 'request_userinfo', $end_time - $start_time );
+		$this->logger->log( $this->endpoint_userinfo, 'userinfo-request', $end_time - $start_time );
 
 		if ( is_wp_error( $response ) ) {
 			$response->add( 'request_userinfo', __( 'Request for userinfo failed.', 'daggerhart-openid-connect-generic' ) );
@@ -870,23 +874,8 @@ class OpenID_Connect_Generic_Client {
 
 		// Check if JWKS endpoint is configured for JWT signature verification.
 		if ( ! empty( $this->endpoint_jwks ) ) {
-			// Use configured issuer if provided, otherwise derive from endpoint_login.
-			$issuer = ! empty( $this->issuer )
-				? $this->issuer
-				: $this->get_issuer_from_endpoint( $this->endpoint_login );
-
-			// Use JWT validator for secure signature verification.
-			$jwt_validator = new OpenID_Connect_Generic_JWT_Validator(
-				$this->endpoint_jwks,
-				$this->client_id,
-				$issuer,
-				$this->jwks_cache_ttl,
-				$this->allow_internal_idp,
-				$this->logger
-			);
-
 			// Validate JWT signature and claims.
-			$id_token_claim = $jwt_validator->validate_id_token( $token_response['id_token'] );
+			$id_token_claim = $this->get_jwt_validator()->validate_id_token( $token_response['id_token'] );
 
 			if ( is_wp_error( $id_token_claim ) ) {
 				$this->logger->log( $id_token_claim, 'jwt-validation-failed' );
@@ -897,11 +886,11 @@ class OpenID_Connect_Generic_Client {
 		}
 
 		$this->logger->log(
-			'SECURITY WARNING: JWKS endpoint not configured. JWT signatures are NOT being verified. This is a critical security vulnerability. Configure the JWKS endpoint immediately in Settings > OpenID Connect Client to secure authentication.',
+			'No JWKS URI is set, so ID token signatures are not verified. The plugin relies on the HTTPS connection to the token endpoint instead, so that endpoint must use HTTPS. Setting the JWKS URI is recommended: Settings > OpenID Connect Client > Connection.',
 			'jwks-not-configured-insecure'
 		);
 
-		// Legacy JWT decoding without signature verification (INSECURE).
+		// OpenID Connect Core 1.0, section 3.1.3.7, step 6: TLS to the token endpoint can stand in for the signature check.
 		$tmp = explode( '.', $token_response['id_token'] );
 
 		if ( ! isset( $tmp[1] ) ) {
@@ -921,6 +910,41 @@ class OpenID_Connect_Generic_Client {
 		);
 
 		return $id_token_claim;
+	}
+
+	/**
+	 * Get a JWT validator for the configured identity provider.
+	 *
+	 * @return OpenID_Connect_Generic_JWT_Validator
+	 */
+	private function get_jwt_validator() {
+		// Use configured issuer if provided, otherwise derive from endpoint_login.
+		$issuer = ! empty( $this->issuer )
+			? $this->issuer
+			: $this->get_issuer_from_endpoint( $this->endpoint_login );
+
+		return new OpenID_Connect_Generic_JWT_Validator(
+			$this->endpoint_jwks,
+			$this->client_id,
+			$issuer,
+			$this->jwks_cache_ttl,
+			$this->allow_internal_idp,
+			$this->logger
+		);
+	}
+
+	/**
+	 * Validate a back-channel logout token from the identity provider.
+	 *
+	 * Unlike ID tokens there is no fallback without signature verification,
+	 * so the JWKS endpoint must be configured.
+	 *
+	 * @param string $logout_token The JWT logout token.
+	 *
+	 * @return array|WP_Error The logout token claims, WP_Error on failure.
+	 */
+	public function validate_logout_token( $logout_token ) {
+		return $this->get_jwt_validator()->validate_logout_token( $logout_token );
 	}
 
 	/**
@@ -1082,10 +1106,11 @@ class OpenID_Connect_Generic_Client {
 		// Allow for errors from the IDP.
 		if ( isset( $user_claim['error'] ) ) {
 			$message = __( 'Error from the IDP.', 'daggerhart-openid-connect-generic' );
-			if ( ! empty( $user_claim['error_description'] ) ) {
-				$message = $user_claim['error_description'];
+			if ( ! empty( $user_claim['error_description'] ) && is_scalar( $user_claim['error_description'] ) ) {
+				$message = (string) $user_claim['error_description'];
 			}
-			return new WP_Error( 'invalid-user-claim-' . $user_claim['error'], $message, $user_claim );
+			$code = is_scalar( $user_claim['error'] ) ? 'invalid-user-claim-' . $user_claim['error'] : 'invalid-user-claim';
+			return new WP_Error( $code, $message, $user_claim );
 		}
 
 		// Make sure the id_token sub equals the user_claim sub, according to spec.

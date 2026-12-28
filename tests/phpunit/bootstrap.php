@@ -17,3 +17,6 @@ tests_add_filter( 'muplugins_loaded', function() {
 
 // Start up the WP testing environment.
 require getenv( 'WP_PHPUNIT__DIR' ) . '/includes/bootstrap.php';
+
+// Test helpers, which extend the plugin's classes.
+require __DIR__ . '/helpers/settings-with-constants.php';

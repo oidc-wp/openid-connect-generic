@@ -395,6 +395,178 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed refresh logs the user out: an ended session is explained, and anything else is an error (#320).
+	 *
+	 * @dataProvider failed_refresh_provider
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 *
+	 * @param array|WP_Error $response         The identity provider's response to the refresh.
+	 * @param string         $expected_code    The error code the login page gets.
+	 * @param string         $expected_message The message the login page gets.
+	 * @param string         $logged_code      The error code that is logged.
+	 */
+	public function test_failed_refresh_sends_user_to_login_page( $response, $expected_code, $expected_message, $logged_code ) {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$manager = WP_Session_Tokens::get_instance( $user_id );
+		$token   = $manager->create( time() + DAY_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, time() + DAY_IN_SECONDS, 'logged_in', $token );
+
+		$session = $manager->get( $token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ] = array( 'refresh_token' => 'ended' );
+		$manager->update( $token, $session );
+
+		$client = $this->createPartialMock( OpenID_Connect_Generic_Client::class, array( 'request_new_tokens' ) );
+		$client->method( 'request_new_tokens' )->willReturn( $response );
+
+		$logged = array();
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$logger->method( 'log' )->willReturnCallback(
+			function ( $data ) use ( &$logged ) {
+				$logged[] = $data->get_error_code();
+				return true;
+			}
+		);
+
+		// Extensions override error_redirect(), for example to use their own login page, so every failure goes through it.
+		$wrapper = new class( $client, new OpenID_Connect_Generic_Option_Settings( array() ), $logger ) extends OpenID_Connect_Generic_Client_Wrapper {
+			/**
+			 * The error codes passed to error_redirect().
+			 *
+			 * @var array
+			 */
+			public $redirected = array();
+
+			/**
+			 * Record the error, then redirect as usual.
+			 *
+			 * @param WP_Error $error The error.
+			 *
+			 * @return void
+			 */
+			public function error_redirect( $error ) {
+				$this->redirected[] = $error->get_error_code();
+				parent::error_redirect( $error );
+			}
+		};
+		$capture = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $capture );
+		add_filter( 'send_auth_cookies', '__return_false' );
+
+		$location = '';
+		try {
+			$wrapper->ensure_tokens_still_fresh();
+		} catch ( RuntimeException $redirect ) {
+			$location = $redirect->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $capture );
+			remove_filter( 'send_auth_cookies', '__return_false' );
+			unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		}
+
+		wp_parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$this->assertStringStartsWith( wp_login_url(), $location );
+		$this->assertSame( $expected_code, $query['login-error'] );
+		$this->assertSame( $expected_message, $query['message'] );
+		$this->assertSame( array( $expected_code ), $wrapper->redirected );
+		$this->assertSame( array( $logged_code ), $logged, 'The original error is logged once.' );
+		$this->assertFalse( is_user_logged_in() );
+		$this->assertNull( $manager->get( $token ), 'The session is ended.' );
+	}
+
+	/**
+	 * Responses to a refresh that fails, and what the login page and the log get.
+	 *
+	 * @return array
+	 */
+	public function failed_refresh_provider(): array {
+		$body = static function ( $data ) {
+			return array( 'body' => is_string( $data ) ? $data : wp_json_encode( $data ) );
+		};
+		return array(
+			'session ended'        => array(
+				$body( array( 'error' => 'invalid_grant', 'error_description' => 'Token is not active' ) ),
+				'session-expired',
+				'Your session has expired. Please log in again.',
+				'invalid_grant',
+			),
+			'wrong client secret'  => array(
+				$body( array( 'error' => 'invalid_client', 'error_description' => 'Invalid client credentials' ) ),
+				'invalid_client',
+				'Invalid client credentials',
+				'invalid_client',
+			),
+			'unreadable response'  => array( $body( '<html>' ), 'invalid-token', 'Invalid token.', 'invalid-token' ),
+			'provider unreachable' => array( new WP_Error( 'http_request_failed', 'Timed out' ), 'http_request_failed', 'Timed out', 'http_request_failed' ),
+		);
+	}
+
+	/**
+	 * The login page gets the whole error, whatever is in the error or already in the page's address.
+	 *
+	 * @dataProvider error_redirect_provider
+	 *
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $login_url The site's login page address.
+	 * @param string $code      The error code.
+	 * @param array  $expected  The query arguments the login page gets.
+	 */
+	public function test_error_redirect_keeps_login_page_address_intact( $login_url, $code, $expected ) {
+		$wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			new OpenID_Connect_Generic_Option_Settings( array() ),
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+		$use_login_url = static function () use ( $login_url ) {
+			return $login_url;
+		};
+		$capture = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'login_url', $use_login_url );
+		add_filter( 'wp_redirect', $capture );
+
+		$location = '';
+		try {
+			$wrapper->error_redirect( new WP_Error( $code, 'Bad & wrong: 100% + #1' ) );
+		} catch ( RuntimeException $redirect ) {
+			$location = $redirect->getMessage();
+		} finally {
+			remove_filter( 'login_url', $use_login_url );
+			remove_filter( 'wp_redirect', $capture );
+		}
+
+		wp_parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$this->assertStringStartsWith( 'https://example.com/wp-login.php?', $location );
+		$this->assertSame( $expected + array( 'message' => 'Bad & wrong: 100% + #1' ), $query );
+		$this->assertStringEndsWith( '&message=Bad+%26+wrong%3A+100%25+%2B+%231', $location );
+	}
+
+	/**
+	 * Login page addresses and error codes, and the query arguments the login page gets.
+	 *
+	 * @return array
+	 */
+	public function error_redirect_provider(): array {
+		$url = 'https://example.com/wp-login.php';
+		return array(
+			'plain address'             => array( $url, 'invalid_client', array( 'login-error' => 'invalid_client' ) ),
+			'address with a query'      => array( $url . '?lang=fr', 'invalid_client', array( 'lang' => 'fr', 'login-error' => 'invalid_client' ) ),
+			'address with an encoded query' => array(
+				$url . '?redirect_to=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2',
+				'invalid_client',
+				array( 'redirect_to' => 'https://example.com/a?b=1&c=2', 'login-error' => 'invalid_client' ),
+			),
+			'code with URL characters'  => array( $url, 'a&b#c', array( 'login-error' => 'a&b#c' ) ),
+		);
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh does nothing when user not logged in.
 	 *
 	 * @group ClientWrapperTests
@@ -933,6 +1105,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			'login_hint' => 'user@example.com',
 			'state'      => 'attacker-state',
 			'client_id'  => 'attacker-client',
+			'acr_values' => 'none',
 		);
 		$redirect = $this->capture_login_init_redirect( $login_wrapper );
 		$_GET = array();
@@ -940,6 +1113,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertStringStartsWith( 'https://idp.example.com/authorize?', $redirect );
 		$this->assertSame( $state, $this->get_query_arg( $redirect, 'state' ), 'The plugin state must not be overridden.' );
 		$this->assertSame( 'test_client', $this->get_query_arg( $redirect, 'client_id' ), 'The client ID must not be overridden.' );
+		$this->assertSame( '', $this->get_query_arg( $redirect, 'acr_values' ), 'acr_values comes only from the settings or the shortcode.' );
 		$this->assertSame( 'render-time', $this->get_query_arg( $redirect, 'kc_idp_hint' ), 'Render-time filters should still apply.' );
 		$this->assertSame( 'user@example.com', $this->get_query_arg( $redirect, 'login_hint' ), 'Extra arguments should pass through.' );
 		$this->assertTrue( $login_client->is_state_bound_to_browser( $state ) );
@@ -1512,4 +1686,447 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertEquals( 'refreshed@example.com', $stored_user_claim['email'], 'Refreshed user claim should be stored with user_option' );
 	}
 
+	/**
+	 * Create a client wrapper whose client returns the given logout token claims.
+	 *
+	 * @param array|WP_Error $claims The claims, or error, the logout token validates to.
+	 *
+	 * @return OpenID_Connect_Generic_Client_Wrapper
+	 */
+	private function create_backchannel_wrapper( $claims ) {
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->method( 'validate_logout_token' )->willReturn( $claims );
+
+		return new OpenID_Connect_Generic_Client_Wrapper(
+			$client,
+			new OpenID_Connect_Generic_Option_Settings( array( 'backchannel_logout' => 1 ) ),
+			new OpenID_Connect_Generic_Option_Logger( 'error', false, 10, true )
+		);
+	}
+
+	/**
+	 * Create a user linked to the identity provider, with two sessions from different IDP sessions.
+	 *
+	 * @return array The user ID and the session manager.
+	 */
+	private function create_linked_user_with_sessions() {
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', 'idp-user-1', true );
+
+		$manager = WP_Session_Tokens::get_instance( $user_id );
+		foreach ( array( 'sid-one', 'sid-two' ) as $sid ) {
+			$token   = $manager->create( time() + HOUR_IN_SECONDS );
+			$session = $manager->get( $token );
+			$session[ OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY ] = $sid;
+			$manager->update( $token, $session );
+		}
+
+		return array( $user_id, $manager );
+	}
+
+	/**
+	 * Test that a logout token with a sid ends only that session.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_sid_ends_only_that_session() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$claims = array(
+			'jti' => 'jti-sid',
+			'exp' => time() + 300,
+			'sub' => 'idp-user-1',
+			'sid' => 'sid-one',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
+		$this->assertSame( array( 'sid-two' ), $remaining );
+	}
+
+	/**
+	 * Test that a logout token with only a sub ends all the user's sessions, and fires the action.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_sub_ends_all_sessions() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$claims = array(
+			'jti' => 'jti-sub',
+			'exp' => time() + 300,
+			'sub' => 'idp-user-1',
+		);
+
+		$logged_out = 0;
+		add_action(
+			'openid-connect-generic-backchannel-logout',
+			function ( $user ) use ( &$logged_out ) {
+				$logged_out = $user->ID;
+			}
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+		$this->assertSame( array(), $manager->get_all() );
+		$this->assertSame( $user_id, $logged_out );
+	}
+
+	/**
+	 * Test that an integer sub in a logout token matches the user, like an ID token's sub.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_integer_sub() {
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-subject-identity', '12345', true );
+		$manager = WP_Session_Tokens::get_instance( $user_id );
+		$manager->create( time() + HOUR_IN_SECONDS );
+		$claims = array(
+			'jti' => 'jti-int-sub',
+			'exp' => time() + 300,
+			'sub' => 12345,
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+		$this->assertSame( array(), $manager->get_all() );
+	}
+
+	/**
+	 * Test that a logout token with only a sid finds the user by their session.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_only_sid_finds_the_user() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$claims = array(
+			'jti' => 'jti-sid-only',
+			'exp' => time() + 300,
+			'sid' => 'sid-two',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
+		$this->assertSame( array( 'sid-one' ), $remaining );
+	}
+
+	/**
+	 * Test that a sid only token which matches no session exactly ends nothing.
+	 *
+	 * The user is found with a text search of their sessions, so the sid could match
+	 * other text in them, like the "login" key every session has.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_only_sid_never_ends_other_sessions() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$claims = array(
+			'jti' => 'jti-sid-partial',
+			'exp' => time() + 300,
+			'sid' => 'login',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+		$this->assertCount( 2, $manager->get_all() );
+	}
+
+	/**
+	 * Test that a reused logout token and an invalid token are rejected.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_rejects_replayed_and_invalid_tokens() {
+		$claims  = array(
+			'jti' => 'jti-replay',
+			'exp' => time() + 300,
+			'sub' => 'nobody-here',
+		);
+		$wrapper = $this->create_backchannel_wrapper( $claims );
+
+		// An unknown user is still a valid logout, with nothing to end.
+		$this->assertTrue( $wrapper->backchannel_logout( 'token' ) );
+		$this->assertSame( 'logout-token-replayed', $wrapper->backchannel_logout( 'token' )->get_error_code() );
+
+		$invalid = $this->create_backchannel_wrapper( new WP_Error( 'jwt-verification-failed', 'Bad signature.' ) );
+		$this->assertSame( 'jwt-verification-failed', $invalid->backchannel_logout( 'token' )->get_error_code() );
+	}
+
+	/**
+	 * Test that the sid from the ID token is saved in the WordPress session at login.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_login_user_saves_the_identity_provider_session_id() {
+		$user = self::factory()->user->create_and_get();
+
+		$this->client_wrapper->login_user( $user, array( 'expires_in' => 3600 ), array( 'sid' => 'sid-at-login' ), array(), 'idp-user-2' );
+
+		$sessions = WP_Session_Tokens::get_instance( $user->ID )->get_all();
+		$this->assertSame( 'sid-at-login', end( $sessions )[ OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY ] );
+	}
+
+	/**
+	 * Test that a sid with database wildcards can't match another user's sessions.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_sid_wildcards_match_nobody() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+
+		foreach ( array( '%', 'sid-%', 'sid-___', '_' ) as $i => $sid ) {
+			$claims = array(
+				'jti' => 'jti-wildcard-' . $i,
+				'exp' => time() + 300,
+				'sid' => $sid,
+			);
+			$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+		}
+
+		$this->assertCount( 2, $manager->get_all(), 'No session should be ended by a wildcard sid' );
+	}
+
+	/**
+	 * Test that a sid only logout finds the user whose session has that sid, even when another user's session data contains it.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_only_sid_skips_users_whose_sessions_only_contain_it() {
+		// A user listed first whose session's user agent contains the sid in quotes.
+		$other_id = self::factory()->user->create( array( 'user_login' => 'aaa-other' ) );
+		$other_manager = WP_Session_Tokens::get_instance( $other_id );
+		$other_token = $other_manager->create( time() + HOUR_IN_SECONDS );
+		$other_session = $other_manager->get( $other_token );
+		$other_session['ua'] = 'x"sid-two"y';
+		$other_manager->update( $other_token, $other_session );
+
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$claims = array(
+			'jti' => 'jti-sid-in-ua',
+			'exp' => time() + 300,
+			'sid' => 'sid-two',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
+		$this->assertSame( array( 'sid-one' ), $remaining );
+		$this->assertCount( 1, $other_manager->get_all() );
+	}
+
+	/**
+	 * Test that a used logout token is remembered for as long as it could still be accepted, including clock skew.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_remembers_tokens_through_clock_skew() {
+		$claims = array(
+			'jti' => 'jti-skew',
+			'exp' => time() + 300,
+			'sub' => 'nobody-here',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$timeout = (int) get_option( '_transient_timeout_openid-connect-generic-logout-' . md5( 'jti-skew' ) );
+		$this->assertGreaterThanOrEqual( time() + 300 + OpenID_Connect_Generic_JWT_Validator::ALLOWED_CLOCK_SKEW - 5, $timeout );
+	}
+
+	/**
+	 * Test that a valid logout token gets a 200 response, and an invalid one a 400 without details.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_callback_responses() {
+		list( $status, $body ) = $this->create_backchannel_wrapper(
+			array(
+				'jti' => 'jti-callback',
+				'exp' => time() + 300,
+				'sub' => 'nobody-here',
+			)
+		)->get_backchannel_logout_response( 'token' );
+		$this->assertSame( 200, $status );
+		$this->assertSame( array(), $body );
+
+		list( $status, $body ) = $this->create_backchannel_wrapper( new WP_Error( 'jwks-keys-expired', 'Internal detail.' ) )->get_backchannel_logout_response( 'token' );
+		$this->assertSame( 400, $status );
+		$this->assertSame( 'invalid_request', $body['error'] );
+		$this->assertStringNotContainsString( 'Internal detail', wp_json_encode( $body ) );
+	}
+
+	/**
+	 * Test that a logout token with a sub and a sid that matches no session ends nothing.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_with_sub_and_unknown_sid_ends_nothing() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$manager->create( time() + HOUR_IN_SECONDS );
+		$claims = array(
+			'jti' => 'jti-unknown-sid',
+			'exp' => time() + 300,
+			'sub' => 'idp-user-1',
+			'sid' => 'sid-gone',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+		$this->assertCount( 3, $manager->get_all() );
+	}
+
+	/**
+	 * Test that a sid saved as a number at login matches the same sid as a string in a logout token.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_matches_a_sid_saved_as_a_number() {
+		list( $user_id, $manager ) = $this->create_linked_user_with_sessions();
+		$token = $manager->create( time() + HOUR_IN_SECONDS );
+		$session = $manager->get( $token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY ] = 12345;
+		$manager->update( $token, $session );
+		$claims = array(
+			'jti' => 'jti-numeric-sid',
+			'exp' => time() + 300,
+			'sub' => 'idp-user-1',
+			'sid' => '12345',
+		);
+
+		$this->assertTrue( $this->create_backchannel_wrapper( $claims )->backchannel_logout( 'token' ) );
+
+		$remaining = array_column( $manager->get_all(), OpenID_Connect_Generic_Client_Wrapper::SESSION_ID_KEY );
+		$this->assertSame( array( 'sid-one', 'sid-two' ), $remaining );
+	}
+
+	/**
+	 * Test that the back-channel logout endpoint is only registered when the setting is on.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_backchannel_logout_endpoint_follows_the_setting() {
+		set_current_screen( 'dashboard' );
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+
+		foreach ( array( 0, 1 ) as $enabled ) {
+			remove_all_actions( 'wp_ajax_nopriv_openid-connect-backchannel-logout' );
+			remove_all_actions( 'wp_ajax_openid-connect-backchannel-logout' );
+			$settings = new OpenID_Connect_Generic_Option_Settings( array( 'backchannel_logout' => $enabled ) );
+
+			OpenID_Connect_Generic_Client_Wrapper::register( $client, $settings, $logger );
+
+			$this->assertSame( (bool) $enabled, has_action( 'wp_ajax_nopriv_openid-connect-backchannel-logout' ), "nopriv, setting $enabled" );
+			$this->assertSame( (bool) $enabled, has_action( 'wp_ajax_openid-connect-backchannel-logout' ), "logged in, setting $enabled" );
+		}
+
+		set_current_screen( 'front' );
+	}
+	/**
+	 * Register a client wrapper with an end session endpoint, on its own hooks.
+	 *
+	 * @return void
+	 */
+	private function register_wrapper_with_end_session() {
+		remove_all_actions( 'wp_logout' );
+		remove_all_filters( 'woocommerce_logout_default_redirect_url' );
+		remove_all_filters( 'logout_redirect' );
+
+		OpenID_Connect_Generic_Client_Wrapper::register(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			new OpenID_Connect_Generic_Option_Settings( array( 'endpoint_end_session' => 'https://idp.example.com/logout' ) ),
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+	}
+
+	/**
+	 * Test that a WooCommerce logout sends the user to the end session endpoint.
+	 *
+	 * WooCommerce logs out with wp_logout() and redirects itself, so the logout_redirect
+	 * filter never runs.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_woocommerce_logout_redirects_to_end_session() {
+		$this->register_wrapper_with_end_session();
+		$user_id = self::factory()->user->create();
+		update_user_option( $user_id, 'openid-connect-generic-last-token-response', array( 'id_token' => 'id-token-1' ) );
+		$account = home_url( '/my-account/' );
+
+		// Logout links built before logging out are left alone.
+		$this->assertSame( $account, apply_filters( 'woocommerce_logout_default_redirect_url', $account ) );
+
+		do_action( 'wp_logout', $user_id );
+
+		$this->assertSame(
+			'https://idp.example.com/logout?id_token_hint=id-token-1&post_logout_redirect_uri=' . rawurlencode( $account ),
+			apply_filters( 'woocommerce_logout_default_redirect_url', $account )
+		);
+	}
+
+	/**
+	 * Test that a WooCommerce logout by a user who didn't log in with OpenID Connect is left alone.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_woocommerce_logout_without_openid_connect_login_is_unchanged() {
+		$this->register_wrapper_with_end_session();
+		$user_id = self::factory()->user->create();
+		$account = home_url( '/my-account/' );
+
+		do_action( 'wp_logout', $user_id );
+
+		$this->assertSame( $account, apply_filters( 'woocommerce_logout_default_redirect_url', $account ) );
+	}
+
+	/**
+	 * Test that Disable SSL Verify only takes effect in local development.
+	 *
+	 * @group ClientWrapperTests
+	 * @dataProvider ssl_verify_bypass_provider
+	 *
+	 * @param string $environment_type The environment type.
+	 * @param bool   $debug            Whether WP_DEBUG is on.
+	 * @param bool   $expected         Whether the setting takes effect.
+	 */
+	public function test_ssl_verify_bypass_only_in_local_development( $environment_type, $debug, $expected ) {
+		$allowed = new ReflectionMethod( OpenID_Connect_Generic_Client_Wrapper::class, 'is_ssl_verify_bypass_allowed' );
+		$allowed->setAccessible( true );
+
+		$this->assertSame( $expected, $allowed->invoke( null, $environment_type, $debug ) );
+	}
+
+	/**
+	 * Environment types and debug modes, and whether Disable SSL Verify takes effect.
+	 *
+	 * @return array
+	 */
+	public function ssl_verify_bypass_provider() {
+		return array(
+			'local with debug'       => array( 'local', true, true ),
+			'local without debug'    => array( 'local', false, false ),
+			'development with debug' => array( 'development', true, false ),
+			'staging with debug'     => array( 'staging', true, false ),
+			'production with debug'  => array( 'production', true, false ),
+		);
+	}
+
+	/**
+	 * Test that outgoing requests keep TLS verification outside local development.
+	 *
+	 * The test site has no environment type set, so WordPress treats it as production.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_alter_request_keeps_ssl_verify_outside_local_development() {
+		if ( 'local' === wp_get_environment_type() ) {
+			$this->markTestSkipped( 'The test site is a local environment.' );
+		}
+
+		$wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			new OpenID_Connect_Generic_Option_Settings( array( 'no_sslverify' => 1 ) ),
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+
+		$request = $wrapper->alter_request( array(), 'get-authentication-token' );
+
+		$this->assertArrayNotHasKey( 'sslverify', $request );
+	}
 }

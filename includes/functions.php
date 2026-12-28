@@ -8,8 +8,14 @@
  * @license   http://www.gnu.org/licenses/gpl-2.0.txt GPL-2.0+
  */
 
+defined( 'ABSPATH' ) || exit;
+
 /**
- * Return a single use authentication URL.
+ * Return a single use authentication URL, for sending the visitor to the IDP right away.
+ *
+ * Use it for programmatic redirects, such as wp_redirect( oidcg_get_authentication_url() ).
+ * Don't print it on a page: each call creates a login state that expires, so a cached or
+ * long-open page would carry a dead link.
  *
  * @return string
  */

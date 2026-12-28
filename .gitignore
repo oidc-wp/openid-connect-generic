@@ -51,6 +51,9 @@ intermediate
 cache
 node_modules
 vendor
+# Built by scripts/prefix-dependencies.php after composer install.
+vendor-prefixed
+bin/strauss.phar
 dist
 
 # WordPress installed by Composer for the test suite.
