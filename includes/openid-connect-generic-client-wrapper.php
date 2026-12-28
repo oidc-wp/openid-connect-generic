@@ -246,8 +246,48 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return string
 	 */
 	public function get_authentication_url( $atts = array() ) {
+		return $this->build_authentication_url( $this->get_login_atts( $atts ) );
+	}
 
-		$atts = shortcode_atts(
+	/**
+	 * Keep the attributes typed into a login shortcode to ones that can complete a login.
+	 *
+	 * The client ID and redirect URI are dropped, since the token request always uses the
+	 * settings. A login endpoint is kept only as a plain URL on the configured IDP, without the
+	 * plugin's own query arguments. Values set by the shortcode attribute filters are not
+	 * affected, because those run afterwards.
+	 *
+	 * @param array<string, mixed>|string $atts Shortcode attributes ('' when there are none).
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function sanitize_shortcode_atts( $atts ) {
+		$atts = is_array( $atts ) ? $atts : array();
+		unset( $atts['client_id'], $atts['redirect_uri'] );
+
+		if ( ! isset( $atts['endpoint_login'] ) || $atts['endpoint_login'] === $this->settings->endpoint_login ) {
+			return $atts;
+		}
+
+		if ( is_string( $atts['endpoint_login'] ) && $this->is_configured_idp_url( $atts['endpoint_login'] ) ) {
+			$atts['endpoint_login'] = $this->remove_protected_query_args( $atts['endpoint_login'] );
+		} else {
+			$this->logger->log( 'The endpoint_login attribute can\'t be used: it must be a plain URL on the Login Endpoint URL\'s scheme, host and port. The Login Endpoint URL is used.', 'shortcode-endpoint-ignored' );
+			unset( $atts['endpoint_login'] );
+		}
+
+		return $atts;
+	}
+
+	/**
+	 * The login URL attributes, with the settings for those not given.
+	 *
+	 * @param array<string>|string $atts Shortcode attributes ('' when there are none).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function get_login_atts( $atts ) {
+		return shortcode_atts(
 			array(
 				'endpoint_login' => $this->settings->endpoint_login,
 				'scope' => $this->settings->scope,
@@ -259,6 +299,93 @@ class OpenID_Connect_Generic_Client_Wrapper {
 			$atts,
 			'openid_connect_generic_auth_url'
 		);
+	}
+
+	/**
+	 * Whether a URL is on the configured IDP: the Login Endpoint URL's scheme, host and port.
+	 *
+	 * @param string $url The URL.
+	 *
+	 * @return bool
+	 */
+	private function is_configured_idp_url( $url ) {
+		// A URL that escaping would change can be read differently by browsers, such as a backslash before an "@".
+		if ( ! is_string( $url ) || esc_url_raw( $url ) !== $url ) {
+			return false;
+		}
+
+		$url = wp_parse_url( $url );
+		$configured = wp_parse_url( (string) $this->settings->endpoint_login );
+		if ( ! is_array( $url ) || ! is_array( $configured ) || empty( $url['host'] ) || empty( $configured['host'] ) || isset( $url['user'] ) || isset( $url['pass'] ) ) {
+			return false;
+		}
+
+		$scheme = isset( $url['scheme'] ) ? strtolower( $url['scheme'] ) : '';
+		$default_port = 'http' === $scheme ? 80 : 443;
+
+		return isset( $configured['scheme'] )
+			&& strtolower( $configured['scheme'] ) === $scheme
+			&& strtolower( $configured['host'] ) === strtolower( $url['host'] )
+			&& ( isset( $configured['port'] ) ? $configured['port'] : $default_port ) === ( isset( $url['port'] ) ? $url['port'] : $default_port );
+	}
+
+	/**
+	 * Remove the query arguments the plugin sets itself from a login endpoint, and its fragment.
+	 *
+	 * @param string $url The login endpoint.
+	 *
+	 * @return string
+	 */
+	private function remove_protected_query_args( $url ) {
+		$url = (string) strtok( $url, '#' );
+		$parts = explode( '?', $url, 2 );
+		if ( ! isset( $parts[1] ) ) {
+			return $parts[0];
+		}
+
+		// Read the pairs as written, so names, repeats and order reach the IDP unchanged.
+		// Arguments that replace the whole request are removed too.
+		$protected = array_map( 'strtolower', array_merge( $this->get_protected_query_args(), array( 'request', 'request_uri', 'response_mode', 'claims', 'registration', 'resource' ) ) );
+		$kept = array();
+		foreach ( explode( '&', $parts[1] ) as $pair ) {
+			// Some servers also split on ";", so every name in the pair is checked.
+			$names = array();
+			foreach ( explode( ';', $pair ) as $piece ) {
+				$names[] = $this->normalize_query_arg_name( explode( '=', $piece, 2 )[0] );
+			}
+			if ( '' !== $pair && empty( array_intersect( $names, $protected ) ) ) {
+				$kept[] = $pair;
+			}
+		}
+
+		return empty( $kept ) ? $parts[0] : $parts[0] . '?' . implode( '&', $kept );
+	}
+
+	/**
+	 * A query argument name as a server would read it, to compare with the plugin's own.
+	 *
+	 * Follows PHP, which many servers resemble: decoded, leading spaces dropped, cut at "[" or a
+	 * null byte, and spaces, dots and "+" read as underscores.
+	 *
+	 * @param string $name The name as written.
+	 *
+	 * @return string
+	 */
+	private function normalize_query_arg_name( $name ) {
+		$name = ltrim( rawurldecode( str_replace( '+', ' ', $name ) ) );
+		$name = strtok( $name, "[\0" );
+
+		return strtolower( strtr( (string) $name, ' .', '__' ) );
+	}
+
+	/**
+	 * Build the IDP URL for a login, creating its state.
+	 *
+	 * @param array<string, mixed> $atts The login URL attributes.
+	 *
+	 * @return string
+	 */
+	private function build_authentication_url( $atts ) {
 
 		// Validate the redirect to value to prevent a redirection attack.
 		if ( ! empty( $atts['redirect_to'] ) ) {
@@ -266,7 +393,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		$separator = '?';
-		if ( stripos( $this->settings->endpoint_login, '?' ) !== false ) {
+		if ( stripos( $atts['endpoint_login'], '?' ) !== false ) {
 			$separator = '&';
 		}
 
@@ -341,6 +468,15 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	}
 
 	/**
+	 * Query arguments of the authorization request that only the plugin sets.
+	 *
+	 * @return string[]
+	 */
+	private function get_protected_query_args() {
+		return array( self::LOGIN_START_QUERY_VAR, 'redirect_to', 'state', 'nonce', 'redirect_uri', 'client_id', 'response_type', 'scope', 'acr_values', 'code_challenge', 'code_challenge_method' );
+	}
+
+	/**
 	 * Pass extra query arguments from the login start request on to the IDP.
 	 *
 	 * Arguments the plugin sets itself are never overridden.
@@ -350,7 +486,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 * @return string
 	 */
 	private function add_passthrough_query_args( $url ) {
-		$protected = array( self::LOGIN_START_QUERY_VAR, 'redirect_to', 'state', 'nonce', 'redirect_uri', 'client_id', 'response_type', 'scope', 'code_challenge', 'code_challenge_method' );
+		$protected = $this->get_protected_query_args();
 		$existing = array();
 		$query = wp_parse_url( $url, PHP_URL_QUERY );
 		if ( is_string( $query ) ) {
