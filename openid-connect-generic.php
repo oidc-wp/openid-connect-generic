@@ -788,7 +788,6 @@ class OpenID_Connect_Generic {
 				'link_unverified_users'    => 0,
 				'create_if_does_not_exist' => 1,
 				'redirect_user_back'       => 0,
-				'redirect_on_logout'       => 1,
 				'backchannel_logout'       => 0,
 				'enable_logging'           => 0,
 				'log_limit'                => 10000,

@@ -1418,6 +1418,36 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An expired session is shown as information, with the plugin's own text, and other codes as errors (#320).
+	 *
+	 * @testWith ["button"]
+	 *           ["auto"]
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @param string $login_type The login type setting.
+	 */
+	public function test_login_page_explains_expired_session( $login_type ) {
+		$login_form = $this->create_button_login_form( array( 'login_type' => $login_type ) );
+		$_GET['message'] = 'Text from the address';
+
+		$_GET['login-error'] = 'session-expired';
+		$expired = $login_form->handle_login_page( '' );
+		$_GET['login-error'] = 'invalid_grant';
+		$error = $login_form->handle_login_page( '' );
+		unset( $_GET['login-error'], $_GET['message'] );
+
+		$this->assertStringContainsString( 'Your session has expired. Please log in again.', $expired );
+		$this->assertStringNotContainsString( 'ERROR', $expired );
+		$this->assertStringNotContainsString( 'session-expired', $expired );
+		$this->assertStringNotContainsString( 'Text from the address', $expired );
+		$this->assertStringContainsString( 'openid-connect-login-button', $expired, 'The login button is still shown.' );
+
+		$this->assertStringContainsString( 'ERROR (invalid_grant)', $error );
+		$this->assertStringContainsString( 'Text from the address', $error );
+	}
+
+	/**
 	 * Test the button text filter's result is the button text on the wp-login.php form.
 	 *
 	 * @group LoginFormTests

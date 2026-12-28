@@ -796,12 +796,6 @@ class OpenID_Connect_Generic_Settings_Page {
 				'type'        => 'checkbox',
 				'section'     => 'session_settings',
 			),
-			'redirect_on_logout'   => array(
-				'title'       => __( 'Redirect to the login screen when session is expired', 'daggerhart-openid-connect-generic' ),
-				'label'       => __( 'Send users to the login page when their session expires', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'When enabled, this will automatically redirect the user back to the WordPress login page if their access token has expired.', 'daggerhart-openid-connect-generic' ),
-				'type'        => 'checkbox',
-			),
 			'enable_logging'    => array(
 				'title'       => __( 'Enable Logging', 'daggerhart-openid-connect-generic' ),
 				'label'       => __( 'Keep a debug log', 'daggerhart-openid-connect-generic' ),
@@ -847,7 +841,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			'login_settings'         => array( 'login_type', 'login_button_text', 'login_button_icon', 'woocommerce_login', 'password_login', 'password_login_roles' ),
 			'user_settings'          => array( 'identity_key', 'identify_with_username', 'link_existing_users', 'link_unverified_users', 'create_if_does_not_exist' ),
 			'profile_settings'       => array( 'nickname_key', 'email_format', 'displayname_format' ),
-			'session_settings'       => array( 'redirect_user_back', 'token_refresh_enable', 'redirect_on_logout', 'backchannel_logout' ),
+			'session_settings'       => array( 'redirect_user_back', 'token_refresh_enable', 'backchannel_logout' ),
 			'authorization_settings' => array( 'enforce_privacy' ),
 			'advanced_settings'      => array( 'http_request_timeout', 'state_time_limit', 'enable_pkce' ),
 			'development_settings'   => array( 'no_sslverify', 'allow_internal_idp' ),

@@ -395,6 +395,117 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed refresh logs the user out: an ended session is explained, and anything else is an error (#320).
+	 *
+	 * @dataProvider failed_refresh_provider
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 *
+	 * @param array|WP_Error $response         The identity provider's response to the refresh.
+	 * @param string         $expected_code    The error code the login page gets.
+	 * @param string         $expected_message The message the login page gets.
+	 * @param string         $logged_code      The error code that is logged.
+	 */
+	public function test_failed_refresh_sends_user_to_login_page( $response, $expected_code, $expected_message, $logged_code ) {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$manager = WP_Session_Tokens::get_instance( $user_id );
+		$token   = $manager->create( time() + DAY_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, time() + DAY_IN_SECONDS, 'logged_in', $token );
+
+		$session = $manager->get( $token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ] = array( 'refresh_token' => 'ended' );
+		$manager->update( $token, $session );
+
+		$client = $this->createPartialMock( OpenID_Connect_Generic_Client::class, array( 'request_new_tokens' ) );
+		$client->method( 'request_new_tokens' )->willReturn( $response );
+
+		$logged = array();
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$logger->method( 'log' )->willReturnCallback(
+			function ( $data ) use ( &$logged ) {
+				$logged[] = $data->get_error_code();
+				return true;
+			}
+		);
+
+		// Extensions override error_redirect(), for example to use their own login page, so every failure goes through it.
+		$wrapper = new class( $client, new OpenID_Connect_Generic_Option_Settings( array() ), $logger ) extends OpenID_Connect_Generic_Client_Wrapper {
+			/**
+			 * The error codes passed to error_redirect().
+			 *
+			 * @var array
+			 */
+			public $redirected = array();
+
+			/**
+			 * Record the error, then redirect as usual.
+			 *
+			 * @param WP_Error $error The error.
+			 *
+			 * @return void
+			 */
+			public function error_redirect( $error ) {
+				$this->redirected[] = $error->get_error_code();
+				parent::error_redirect( $error );
+			}
+		};
+		$capture = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $capture );
+		add_filter( 'send_auth_cookies', '__return_false' );
+
+		$location = '';
+		try {
+			$wrapper->ensure_tokens_still_fresh();
+		} catch ( RuntimeException $redirect ) {
+			$location = $redirect->getMessage();
+		} finally {
+			remove_filter( 'wp_redirect', $capture );
+			remove_filter( 'send_auth_cookies', '__return_false' );
+			unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		}
+
+		wp_parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$this->assertStringStartsWith( wp_login_url(), $location );
+		$this->assertSame( $expected_code, $query['login-error'] );
+		$this->assertSame( $expected_message, $query['message'] );
+		$this->assertSame( array( $expected_code ), $wrapper->redirected );
+		$this->assertSame( array( $logged_code ), $logged, 'The original error is logged once.' );
+		$this->assertFalse( is_user_logged_in() );
+		$this->assertNull( $manager->get( $token ), 'The session is ended.' );
+	}
+
+	/**
+	 * Responses to a refresh that fails, and what the login page and the log get.
+	 *
+	 * @return array
+	 */
+	public function failed_refresh_provider(): array {
+		$body = static function ( $data ) {
+			return array( 'body' => is_string( $data ) ? $data : wp_json_encode( $data ) );
+		};
+		return array(
+			'session ended'        => array(
+				$body( array( 'error' => 'invalid_grant', 'error_description' => 'Token is not active' ) ),
+				'session-expired',
+				'Your session has expired. Please log in again.',
+				'invalid_grant',
+			),
+			'wrong client secret'  => array(
+				$body( array( 'error' => 'invalid_client', 'error_description' => 'Invalid client credentials' ) ),
+				'invalid_client',
+				'Invalid client credentials',
+				'invalid_client',
+			),
+			'unreadable response'  => array( $body( '<html>' ), 'invalid-token', 'Invalid token.', 'invalid-token' ),
+			'provider unreachable' => array( new WP_Error( 'http_request_failed', 'Timed out' ), 'http_request_failed', 'Timed out', 'http_request_failed' ),
+		);
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh does nothing when user not logged in.
 	 *
 	 * @group ClientWrapperTests
