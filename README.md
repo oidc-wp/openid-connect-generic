@@ -11,18 +11,22 @@
 **License:** GPLv2 or later  
 **License URI:** http://www.gnu.org/licenses/gpl-2.0.html  
 
-A simple client that provides SSO or opt-in authentication against a generic OAuth2 Server implementation.
+Let users log in to WordPress with your OpenID Connect identity provider, automatically (SSO) or with a login button.
 
 ## Description ##
 
-This plugin allows to authenticate users against OpenID Connect OAuth2 API with Authorization Code Flow.
-Once installed, it can be configured to automatically authenticate users (SSO), or provide a "Login with OpenID Connect"
-button on the login form. After consent has been obtained, an existing user is automatically logged into WordPress, while
-new users are created in WordPress database.
+Connect WordPress to an OpenID Connect identity provider, such as Keycloak, Microsoft Entra ID, Amazon Cognito or your own server. Users log in with the account they already have there, using the Authorization Code Flow.
 
-Much of the documentation can be found on the Settings > OpenID Connect Generic dashboard page.
+* Send users straight to your identity provider, or add a button to the login form, WooCommerce or any page.
+* Import your provider's endpoints from its discovery document.
+* Create new users at their first login, or link existing accounts.
+* Limit or turn off password logins.
+* Verify token signatures, use PKCE, and support back-channel logout.
+* Set almost everything with constants, and change how it works with hooks.
 
-Please submit issues to the Github repo: https://github.com/oidc-wp/openid-connect-generic
+**Documentation:** [oidc-wp.github.io](https://oidc-wp.github.io/)
+
+**Bug reports and feature requests:** [GitHub issues](https://github.com/oidc-wp/openid-connect-generic/issues)
 
 ## Installation ##
 
@@ -42,23 +46,27 @@ Clone the repository and run `composer install --no-dev` in the plugin folder be
 
 ## Frequently Asked Questions ##
 
-### What is the client's Redirect URI? ###
+### Which identity providers work? ###
 
-Most OAuth2 servers will require whitelisting a set of redirect URIs for security purposes. The Redirect URI provided
-by this client is like so:  https://example.com/wp-admin/admin-ajax.php?action=openid-connect-authorize
+Any provider that supports OpenID Connect with the Authorization Code Flow. There are [setup guides for common ones](https://oidc-wp.github.io/identity-providers/).
 
-Replace `example.com` with your domain name and path to WordPress.
+### What is the Redirect URI? ###
 
-### Can I change the client's Redirect URI? ###
+The address your identity provider sends users back to after they log in. Copy it from Settings > OpenID Connect Client and add it to your provider's list of allowed redirect URIs. By default it looks like `https://example.com/wp-admin/admin-ajax.php?action=openid-connect-authorize`.
 
-Some OAuth2 servers do not allow for a client redirect URI to contain a query string. The default URI provided by
-this module leverages WordPress's `admin-ajax.php` endpoint as an easy way to provide a route that does not include
-HTML, but this will naturally involve a query string. Fortunately, this plugin provides a setting that will make use of
-an alternate redirect URI that does not include a query string.
+### My provider doesn't allow a query string in the Redirect URI. What can I do? ###
 
-On the settings page for this plugin (Dashboard > Settings > OpenID Connect Generic) there is a checkbox for
-**Alternate Redirect URI**. When checked, the plugin will use the Redirect URI
-`https://example.com/openid-connect-authorize`.
+Turn on Alternate Redirect URI in the plugin's settings. The address becomes `https://example.com/openid-connect-authorize`.
+
+This needs permalinks: under Settings > Permalinks, choose any structure except Plain. After turning the setting on, open that page and click Save Changes, or the new address returns a "not found" error. See [Alternate Redirect URI](https://oidc-wp.github.io/configure/settings/#alternate-redirect-uri).
+
+### Login isn't working. Where do I start? ###
+
+Turn on Enable Logging in the plugin's settings, try again, and look at the Logs page. Then see [Troubleshooting](https://oidc-wp.github.io/troubleshooting/).
+
+### Can I map roles or change user data at login? ###
+
+Yes, with the plugin's hooks. See the [code examples](https://oidc-wp.github.io/extend/code-examples/).
 
 ## Upgrade Notice ##
 
