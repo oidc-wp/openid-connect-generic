@@ -747,15 +747,18 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Client Secret is a password field with a reveal button, so it's hidden until clicked.
+	 * A saved Client Secret is never in the page, only a hint of which one it is (#574).
 	 *
 	 * @group SettingsPageTests
 	 */
-	public function test_client_secret_is_hidden_until_revealed() {
-		$output = $this->render_settings_page( $this->create_settings_page( array( 'client_secret' => 'stored-secret' ) ) );
+	public function test_client_secret_is_never_output() {
+		$output = $this->render_settings_page( $this->create_settings_page( array( 'client_secret' => 'stored-secret-1234' ) ) );
+
+		$this->assertStringNotContainsString( 'stored-secret', $output );
+		$this->assertStringContainsString( 'Set: 18 characters, ends in …1234', $output );
 
 		$this->assertSame( 1, preg_match( '/<input type="password"\s+id="client_secret"[^>]*>/', $output, $matches ) );
-		$this->assertStringContainsString( 'value="stored-secret"', $matches[0] );
+		$this->assertStringContainsString( 'value=""', $matches[0] );
 		// Browsers ignore "off" on password fields and could fill in the admin's own password.
 		$this->assertStringContainsString( 'autocomplete="new-password"', $matches[0] );
 		$this->assertStringContainsString( 'data-1p-ignore="true"', $matches[0] );
@@ -785,6 +788,8 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'constant-secret', $output );
+		$this->assertStringContainsString( 'Set: 15 characters.', $output );
+		$this->assertStringNotContainsString( 'Leave the field empty', $output );
 		$this->assertStringContainsString( 'value="secret"', $output, 'A stand-in shows the secret is set.' );
 		$this->assertStringNotContainsString( 'name=', $output );
 		$this->assertStringNotContainsString( 'oidc-secret-toggle', $output );
@@ -802,6 +807,107 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 			)
 		);
 		$this->assertStringContainsString( 'value=""', ob_get_clean() );
+	}
+
+	/**
+	 * The hint tells secrets apart, without showing any of a short one.
+	 *
+	 * @dataProvider data_secret_hints
+	 *
+	 * @group SettingsPageTests
+	 *
+	 * @param string $secret The secret.
+	 * @param string $hint   The expected hint.
+	 */
+	public function test_secret_hint( $secret, $hint ) {
+		$this->assertSame( $hint, $this->call_private_method( new OpenID_Connect_Generic_Settings_Page( new OpenID_Connect_Generic_Option_Settings(), $this->createMock( OpenID_Connect_Generic_Option_Logger::class ) ), 'get_secret_hint', array( $secret ) ) );
+	}
+
+	/**
+	 * Secrets and their hints.
+	 *
+	 * @return array
+	 */
+	public function data_secret_hints() {
+		return array(
+			'none'                  => array( '', 'Not set.' ),
+			'"0"'                   => array( '0', 'Set: 1 character.' ),
+			'just too short'        => array( 'abcdefghijklmno', 'Set: 15 characters.' ),
+			'just long enough'      => array( 'abcdefghijklmnop', 'Set: 16 characters, ends in …mnop' ),
+			'multibyte characters'  => array( 'abcdefghijkléééé', 'Set: 16 characters, ends in …éééé' ),
+		);
+	}
+
+	/**
+	 * Saving keeps, replaces or removes the stored Client Secret as the form says (#574).
+	 *
+	 * @dataProvider data_client_secret_submissions
+	 *
+	 * @group SettingsPageTests
+	 *
+	 * @param array  $input    The submitted values.
+	 * @param string $expected The secret that should be saved.
+	 */
+	public function test_saving_client_secret( $input, $expected ) {
+		// Characters sanitizing would remove: an unchanged secret is kept exactly as stored.
+		update_option( OpenID_Connect_Generic_Option_Settings::OPTION_NAME, array( 'client_secret' => 'stored%20<secret' ) );
+
+		$saved = $this->create_settings_page()->sanitize_settings( $input );
+
+		$this->assertSame( $expected, $saved['client_secret'] );
+		$this->assertArrayNotHasKey( 'client_secret_action', $saved );
+	}
+
+	/**
+	 * Submitted values, and the Client Secret each should save.
+	 *
+	 * @return array
+	 */
+	public function data_client_secret_submissions() {
+		return array(
+			'left empty'                => array( array( 'client_secret' => '', 'client_secret_action' => 'keep' ), 'stored%20<secret' ),
+			'only spaces'               => array( array( 'client_secret' => '  ', 'client_secret_action' => 'keep' ), 'stored%20<secret' ),
+			'field hidden by a filter'  => array( array( 'client_secret_action' => 'keep' ), 'stored%20<secret' ),
+			'replaced'                  => array( array( 'client_secret' => 'new-secret', 'client_secret_action' => 'keep' ), 'new-secret' ),
+			'removed'                   => array( array( 'client_secret' => '', 'client_secret_action' => 'remove' ), '' ),
+			'removed, but a new one set' => array( array( 'client_secret' => 'new-secret', 'client_secret_action' => 'remove' ), 'new-secret' ),
+			'cleared by other code'     => array( array( 'client_secret' => '' ), '' ),
+		);
+	}
+
+	/**
+	 * Removing a secret is only offered when one is stored.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_remove_client_secret_needs_a_stored_secret() {
+		$remove = '<input type="checkbox" name="openid_connect_generic_settings[client_secret_action]" value="remove">';
+
+		$this->assertStringNotContainsString( $remove, $this->render_settings_page( $this->create_settings_page() ) );
+
+		update_option( OpenID_Connect_Generic_Option_Settings::OPTION_NAME, array( 'client_secret' => 'stored-secret' ) );
+		$output = $this->render_settings_page( $this->create_settings_page() );
+		$this->assertStringContainsString( $remove, $output );
+		// The last of two inputs with one name is the one PHP reads.
+		$this->assertGreaterThan( strpos( $output, 'name="openid_connect_generic_settings[client_secret_action]" value="keep"' ), strpos( $output, $remove ) );
+	}
+
+	/**
+	 * A Client Secret field hidden by a filter still keeps the secret out of the page.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_hidden_client_secret_is_not_output() {
+		$hide = function ( $fields ) {
+			$fields['client_secret']['hidden'] = true;
+			return $fields;
+		};
+		add_filter( 'openid-connect-generic-settings-fields', $hide );
+		$output = $this->render_settings_page( $this->create_settings_page( array( 'client_secret' => 'stored-secret-1234' ) ) );
+		remove_filter( 'openid-connect-generic-settings-fields', $hide );
+
+		$this->assertStringNotContainsString( 'stored-secret', $output );
+		$this->assertStringContainsString( 'name="openid_connect_generic_settings[client_secret_action]" value="keep"', $output );
 	}
 
 	/**
