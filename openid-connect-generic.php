@@ -285,7 +285,7 @@ class OpenID_Connect_Generic {
 	 * @return string
 	 */
 	public function make_auth_url( $atts = array() ) {
-		return esc_url( $this->client_wrapper->get_authentication_url( $atts ) );
+		return esc_url( $this->client_wrapper->get_authentication_url( $this->client_wrapper->sanitize_shortcode_atts( $atts ) ) );
 	}
 
 	/**

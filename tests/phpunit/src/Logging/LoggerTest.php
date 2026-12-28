@@ -184,9 +184,9 @@ class LoggerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The verbose types are the routine events the plugin logs, by their current names.
+	 * The verbose types are the routine and repeated events the plugin logs, by their current names.
 	 */
 	public function test_verbose_types(): void {
-		$this->assertSame( [ 'authentication-url-built', 'token-request', 'token-refresh', 'userinfo-request' ], Logger::VERBOSE_TYPES );
+		$this->assertSame( [ 'authentication-url-built', 'shortcode-endpoint-ignored', 'token-request', 'token-refresh', 'userinfo-request' ], Logger::VERBOSE_TYPES );
 	}
 }
