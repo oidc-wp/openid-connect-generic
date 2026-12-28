@@ -1420,10 +1420,15 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	/**
 	 * An expired session is shown as information, with the plugin's own text, and other codes as errors (#320).
 	 *
+	 * @testWith ["button"]
+	 *           ["auto"]
+	 *
 	 * @group LoginFormTests
+	 *
+	 * @param string $login_type The login type setting.
 	 */
-	public function test_login_page_explains_expired_session() {
-		$login_form = $this->create_button_login_form( array() );
+	public function test_login_page_explains_expired_session( $login_type ) {
+		$login_form = $this->create_button_login_form( array( 'login_type' => $login_type ) );
 		$_GET['message'] = 'Text from the address';
 
 		$_GET['login-error'] = 'session-expired';

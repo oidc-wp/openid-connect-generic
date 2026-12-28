@@ -430,7 +430,27 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 			}
 		);
 
-		$wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, new OpenID_Connect_Generic_Option_Settings( array() ), $logger );
+		// Extensions override error_redirect(), for example to use their own login page, so every failure goes through it.
+		$wrapper = new class( $client, new OpenID_Connect_Generic_Option_Settings( array() ), $logger ) extends OpenID_Connect_Generic_Client_Wrapper {
+			/**
+			 * The error codes passed to error_redirect().
+			 *
+			 * @var array
+			 */
+			public $redirected = array();
+
+			/**
+			 * Record the error, then redirect as usual.
+			 *
+			 * @param WP_Error $error The error.
+			 *
+			 * @return void
+			 */
+			public function error_redirect( $error ) {
+				$this->redirected[] = $error->get_error_code();
+				parent::error_redirect( $error );
+			}
+		};
 		$capture = static function ( $location ) {
 			throw new RuntimeException( $location );
 		};
@@ -452,6 +472,7 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertStringStartsWith( wp_login_url(), $location );
 		$this->assertSame( $expected_code, $query['login-error'] );
 		$this->assertSame( $expected_message, $query['message'] );
+		$this->assertSame( array( $expected_code ), $wrapper->redirected );
 		$this->assertSame( array( $logged_code ), $logged, 'The original error is logged once.' );
 		$this->assertFalse( is_user_logged_in() );
 		$this->assertNull( $manager->get( $token ), 'The session is ended.' );
