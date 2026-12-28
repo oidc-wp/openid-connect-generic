@@ -725,11 +725,7 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		// Only allow SSL bypass in local development environments.
-		if (
-			$this->settings->no_sslverify &&
-			defined( 'WP_DEBUG' ) && WP_DEBUG === true &&
-			( ! defined( 'WP_ENVIRONMENT_TYPE' ) || WP_ENVIRONMENT_TYPE === 'local' )
-		) {
+		if ( $this->settings->no_sslverify && self::is_ssl_verify_bypass_allowed( wp_get_environment_type(), defined( 'WP_DEBUG' ) && WP_DEBUG === true ) ) {
 
 			$request['sslverify'] = false;
 
@@ -741,6 +737,21 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		}
 
 		return $request;
+	}
+
+	/**
+	 * Whether the Disable SSL Verify setting may take effect.
+	 *
+	 * Only in local development: WP_DEBUG on and the environment type "local".
+	 * wp_get_environment_type() treats a missing or unknown type as production.
+	 *
+	 * @param string $environment_type The environment type, from wp_get_environment_type().
+	 * @param bool   $debug            Whether WP_DEBUG is on.
+	 *
+	 * @return bool
+	 */
+	private static function is_ssl_verify_bypass_allowed( $environment_type, $debug ) {
+		return $debug && 'local' === $environment_type;
 	}
 
 	/**

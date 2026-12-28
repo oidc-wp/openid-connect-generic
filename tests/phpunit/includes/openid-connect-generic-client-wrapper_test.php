@@ -2075,4 +2075,58 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 		$this->assertSame( $account, apply_filters( 'woocommerce_logout_default_redirect_url', $account ) );
 	}
 
+	/**
+	 * Test that Disable SSL Verify only takes effect in local development.
+	 *
+	 * @group ClientWrapperTests
+	 * @dataProvider ssl_verify_bypass_provider
+	 *
+	 * @param string $environment_type The environment type.
+	 * @param bool   $debug            Whether WP_DEBUG is on.
+	 * @param bool   $expected         Whether the setting takes effect.
+	 */
+	public function test_ssl_verify_bypass_only_in_local_development( $environment_type, $debug, $expected ) {
+		$allowed = new ReflectionMethod( OpenID_Connect_Generic_Client_Wrapper::class, 'is_ssl_verify_bypass_allowed' );
+		$allowed->setAccessible( true );
+
+		$this->assertSame( $expected, $allowed->invoke( null, $environment_type, $debug ) );
+	}
+
+	/**
+	 * Environment types and debug modes, and whether Disable SSL Verify takes effect.
+	 *
+	 * @return array
+	 */
+	public function ssl_verify_bypass_provider() {
+		return array(
+			'local with debug'       => array( 'local', true, true ),
+			'local without debug'    => array( 'local', false, false ),
+			'development with debug' => array( 'development', true, false ),
+			'staging with debug'     => array( 'staging', true, false ),
+			'production with debug'  => array( 'production', true, false ),
+		);
+	}
+
+	/**
+	 * Test that outgoing requests keep TLS verification outside local development.
+	 *
+	 * The test site has no environment type set, so WordPress treats it as production.
+	 *
+	 * @group ClientWrapperTests
+	 */
+	public function test_alter_request_keeps_ssl_verify_outside_local_development() {
+		if ( 'local' === wp_get_environment_type() ) {
+			$this->markTestSkipped( 'The test site is a local environment.' );
+		}
+
+		$wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			new OpenID_Connect_Generic_Option_Settings( array( 'no_sslverify' => 1 ) ),
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+
+		$request = $wrapper->alter_request( array(), 'get-authentication-token' );
+
+		$this->assertArrayNotHasKey( 'sslverify', $request );
+	}
 }

@@ -16,7 +16,7 @@
  * Plugin Name:       OpenID Connect Generic
  * Plugin URI:        https://oidc-wp.github.io/
  * Description:       Connect to an OpenID Connect identity provider using Authorization Code Flow.
- * Version:           3.12.1
+ * Version:           3.13.0
  * Requires at least: 6.7
  * Requires PHP:      8.2
  * Author:            daggerhart
@@ -128,7 +128,7 @@ class OpenID_Connect_Generic {
 	 *
 	 * @var string
 	 */
-	const VERSION = '3.12.1';
+	const VERSION = '3.13.0';
 
 	/**
 	 * The bundled php-jwt classes the plugin uses, by their prefixed name, so Composer installs can stand in the project's copy.
@@ -415,23 +415,20 @@ class OpenID_Connect_Generic {
 
 		$settings_url = admin_url( 'options-general.php?page=openid-connect-generic-settings' );
 		?>
-		<div class="notice notice-error">
+		<div class="notice notice-warning">
 			<p>
-				<strong><?php esc_html_e( 'OpenID Connect Generic - Security Configuration Required', 'daggerhart-openid-connect-generic' ); ?></strong>
+				<strong><?php esc_html_e( 'OpenID Connect Generic: JWKS URI recommended', 'daggerhart-openid-connect-generic' ); ?></strong>
 			</p>
 			<p>
 				<?php
 				echo wp_kses_post(
 					sprintf(
 						/* translators: %s is a link to the settings page */
-						__( 'Your OpenID Connect authentication is using an insecure fallback method. You must configure the <strong>JWKS endpoint</strong> in <a href="%s">plugin settings</a> as soon as possible.', 'daggerhart-openid-connect-generic' ),
+						__( 'No JWKS URI is set, so ID token signatures are not verified. The plugin relies on the HTTPS connection to the token endpoint instead. Setting the JWKS URI in the <a href="%s">plugin settings</a> is recommended.', 'daggerhart-openid-connect-generic' ),
 						esc_url( $settings_url )
 					)
 				);
 				?>
-			</p>
-			<p>
-				<?php esc_html_e( 'The current insecure fallback will be removed in version 3.12.0. After that update, authentication will fail until the JWKS endpoint is configured.', 'daggerhart-openid-connect-generic' ); ?>
 			</p>
 			<p>
 				<strong><?php esc_html_e( 'Common JWKS endpoints:', 'daggerhart-openid-connect-generic' ); ?></strong><br>
