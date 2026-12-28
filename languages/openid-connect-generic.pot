@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: OpenID Connect Generic 3.13.0\n"
 "Report-Msgid-Bugs-To: "
 "https://github.com/oidc-wp/openid-connect-generic/issues\n"
-"POT-Creation-Date: 2026-12-28 15:32:00+00:00\n"
+"POT-Creation-Date: 2026-12-28 15:59:54+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -35,7 +35,7 @@ msgid "Invalid state."
 msgstr ""
 
 #: includes/openid-connect-generic-client-wrapper.php:571
-#: includes/openid-connect-generic-login-form.php:505
+#: includes/openid-connect-generic-login-form.php:508
 msgid "Your session has expired. Please log in again."
 msgstr ""
 
@@ -146,7 +146,7 @@ msgid "No subject identity."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1001
-#: includes/openid-connect-generic-jwt-validator.php:588
+#: includes/openid-connect-generic-jwt-validator.php:607
 msgid "Token missing expiration claim."
 msgstr ""
 
@@ -155,27 +155,27 @@ msgid "Token has expired."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1009
-#: includes/openid-connect-generic-jwt-validator.php:596
+#: includes/openid-connect-generic-jwt-validator.php:615
 msgid "Token missing issued at claim."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1014
-#: includes/openid-connect-generic-jwt-validator.php:604
+#: includes/openid-connect-generic-jwt-validator.php:623
 msgid "Token missing audience claim."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1027
-#: includes/openid-connect-generic-jwt-validator.php:621
+#: includes/openid-connect-generic-jwt-validator.php:640
 msgid "Token audience does not match client."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1037
-#: includes/openid-connect-generic-jwt-validator.php:630
+#: includes/openid-connect-generic-jwt-validator.php:649
 msgid "Token missing issuer claim."
 msgstr ""
 
 #: includes/openid-connect-generic-client.php:1053
-#: includes/openid-connect-generic-jwt-validator.php:646
+#: includes/openid-connect-generic-jwt-validator.php:665
 msgid "Token issuer does not match expected issuer."
 msgstr ""
 
@@ -221,66 +221,66 @@ msgstr ""
 msgid "Invalid JWKS format received from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:580
+#: includes/openid-connect-generic-jwt-validator.php:599
 msgid "Token missing subject claim."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:917
+#: includes/openid-connect-generic-jwt-validator.php:936
 msgid "Logout token is not a signed JWT."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:924
+#: includes/openid-connect-generic-jwt-validator.php:943
 msgid "Logout tokens need an issuer to check against. Set the Issuer setting."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:957
+#: includes/openid-connect-generic-jwt-validator.php:976
 msgid "Logout token missing back-channel logout event."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:961
+#: includes/openid-connect-generic-jwt-validator.php:980
 msgid "Logout token missing both subject and session ID claims."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:966
+#: includes/openid-connect-generic-jwt-validator.php:985
 msgid "Logout token subject claim must be a string or integer."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:970
+#: includes/openid-connect-generic-jwt-validator.php:989
 msgid "Logout token session ID claim must be a string."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:974
+#: includes/openid-connect-generic-jwt-validator.php:993
 msgid "Logout token must not contain a nonce claim."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:978
+#: includes/openid-connect-generic-jwt-validator.php:997
 msgid "Logout token missing JWT ID claim."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:997
+#: includes/openid-connect-generic-jwt-validator.php:1016
 msgid "JWKS URI not configured. JWT signature verification requires JWKS endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:1053
+#: includes/openid-connect-generic-jwt-validator.php:1072
 #. translators: %s is the error message
 msgid "JWT verification failed: %s"
 msgstr ""
 
-#: includes/openid-connect-generic-login-form.php:314
+#: includes/openid-connect-generic-login-form.php:317
 msgid "Returning customer?"
 msgstr ""
 
-#: includes/openid-connect-generic-login-form.php:467
+#: includes/openid-connect-generic-login-form.php:470
 #. translators: %s is the text of the OpenID Connect login button.
 msgid "Please log in with the \"%s\" button."
 msgstr ""
 
-#: includes/openid-connect-generic-login-form.php:526
+#: includes/openid-connect-generic-login-form.php:529
 #. translators: %1$s is the error code from the IDP.
 msgid "ERROR (%1$s)"
 msgstr ""
 
-#: includes/openid-connect-generic-login-form.php:670
+#: includes/openid-connect-generic-login-form.php:673
 msgid "or"
 msgstr ""
 
@@ -1336,32 +1336,26 @@ msgid ""
 msgstr ""
 
 #: openid-connect-generic.php:420
-msgid "OpenID Connect Generic - Security Configuration Required"
+msgid "OpenID Connect Generic: JWKS URI recommended"
 msgstr ""
 
 #: openid-connect-generic.php:427
 #. translators: %s is a link to the settings page
 msgid ""
-"Your OpenID Connect authentication is using an insecure fallback method. "
-"You must configure the <strong>JWKS endpoint</strong> in <a "
-"href=\"%s\">plugin settings</a> as soon as possible."
+"No JWKS URI is set, so ID token signatures are not verified. The plugin "
+"relies on the HTTPS connection to the token endpoint instead. Setting the "
+"JWKS URI in the <a href=\"%s\">plugin settings</a> is recommended."
 msgstr ""
 
 #: openid-connect-generic.php:434
-msgid ""
-"The current insecure fallback will be removed in version 3.12.0. After that "
-"update, authentication will fail until the JWKS endpoint is configured."
-msgstr ""
-
-#: openid-connect-generic.php:437
 msgid "Common JWKS endpoints:"
 msgstr ""
 
-#: openid-connect-generic.php:469
+#: openid-connect-generic.php:466
 msgid "OpenID Connect Generic - Please review a new security setting"
 msgstr ""
 
-#: openid-connect-generic.php:476
+#: openid-connect-generic.php:473
 #. translators: %s is a link to the settings page
 msgid ""
 "This update added the <strong>Link Users Without Verified Email</strong> "
@@ -1371,15 +1365,15 @@ msgid ""
 "in the <a href=\"%s\">plugin settings</a>."
 msgstr ""
 
-#: openid-connect-generic.php:483
+#: openid-connect-generic.php:480
 msgid "I have reviewed this setting"
 msgstr ""
 
-#: openid-connect-generic.php:533
+#: openid-connect-generic.php:530
 msgid "OpenID Connect Generic - Your redirect URI has changed"
 msgstr ""
 
-#: openid-connect-generic.php:536
+#: openid-connect-generic.php:533
 msgid ""
 "With Alternate Redirect URI enabled and WordPress installed in a "
 "subdirectory, the redirect URI is now based on your site address instead of "
@@ -1388,22 +1382,22 @@ msgid ""
 "the old one allowed as well."
 msgstr ""
 
-#: openid-connect-generic.php:539
+#: openid-connect-generic.php:536
 msgid "Old:"
 msgstr ""
 
-#: openid-connect-generic.php:540
+#: openid-connect-generic.php:537
 msgid "New:"
 msgstr ""
 
-#: openid-connect-generic.php:547
+#: openid-connect-generic.php:544
 #. translators: %s is the filter name
 msgid ""
 "If your server already routes the old URI to the plugin, you can keep "
 "sending it with the %s filter."
 msgstr ""
 
-#: openid-connect-generic.php:554
+#: openid-connect-generic.php:551
 msgid "I have updated my identity provider"
 msgstr ""
 
@@ -1436,7 +1430,7 @@ msgstr ""
 msgid "Visitor"
 msgstr ""
 
-#: src/Admin/LogsListTable.php:263 src/Admin/LogsListTable.php:525
+#: src/Admin/LogsListTable.php:263 src/Admin/LogsListTable.php:526
 #. translators: %d: the ID of a user who no longer exists.
 msgid "Deleted user #%d"
 msgstr ""
@@ -1454,28 +1448,28 @@ msgstr ""
 msgid "%s sec"
 msgstr ""
 
-#: src/Admin/LogsListTable.php:389
+#: src/Admin/LogsListTable.php:390
 #. translators: %s: a number of characters.
 msgid "text, %s character"
 msgid_plural "text, %s characters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/LogsListTable.php:407
+#: src/Admin/LogsListTable.php:408
 #. translators: %s: a number of items.
 msgid "list, %s item"
 msgid_plural "list, %s items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/LogsListTable.php:409
+#: src/Admin/LogsListTable.php:410
 #. translators: %s: a number of keys.
 msgid "object, %s key"
 msgid_plural "object, %s keys"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Admin/LogsListTable.php:501
+#: src/Admin/LogsListTable.php:502
 msgid "Visitors"
 msgstr ""
 
