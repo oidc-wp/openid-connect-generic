@@ -577,6 +577,12 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		// Capture the time so that access token expiration can be calculated later.
 		$token_response['time'] = time();
 
+		// A refresh response may leave out the ID token (OpenID Connect Core 1.0 section 12.2).
+		// Keep the current one, which logging out sends to the identity provider as id_token_hint.
+		if ( empty( $token_response['id_token'] ) && is_array( $last_token_response ) && ! empty( $last_token_response['id_token'] ) ) {
+			$token_response['id_token'] = $last_token_response['id_token'];
+		}
+
 		update_user_option( $user_id, 'openid-connect-generic-last-token-response', $token_response );
 		$this->save_refresh_token( $manager, $token, $token_response );
 	}
