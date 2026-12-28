@@ -408,15 +408,17 @@ class OpenID_Connect_Generic_Client {
 		$token_response = json_decode( $token_result['body'], true );
 
 		// Check that the token response body was able to be parsed.
-		if ( is_null( $token_response ) ) {
+		if ( ! is_array( $token_response ) ) {
 			return new WP_Error( 'invalid-token', __( 'Invalid token.', 'daggerhart-openid-connect-generic' ), $token_result );
 		}
 
 		if ( isset( $token_response['error'] ) ) {
-			$error = $token_response['error'];
-			$error_description = $error;
-			if ( isset( $token_response['error_description'] ) ) {
-				$error_description = $token_response['error_description'];
+			// The specification requires text, but some providers send an object. WP_Error discards everything when its code is empty.
+			$has_error_code = is_scalar( $token_response['error'] ) && ! empty( $token_response['error'] );
+			$error = $has_error_code ? (string) $token_response['error'] : 'invalid-token';
+			$error_description = $has_error_code ? $error : __( 'Invalid token.', 'daggerhart-openid-connect-generic' );
+			if ( isset( $token_response['error_description'] ) && is_scalar( $token_response['error_description'] ) ) {
+				$error_description = (string) $token_response['error_description'];
 			}
 			return new WP_Error( $error, $error_description, $token_result );
 		}
@@ -1104,10 +1106,11 @@ class OpenID_Connect_Generic_Client {
 		// Allow for errors from the IDP.
 		if ( isset( $user_claim['error'] ) ) {
 			$message = __( 'Error from the IDP.', 'daggerhart-openid-connect-generic' );
-			if ( ! empty( $user_claim['error_description'] ) ) {
-				$message = $user_claim['error_description'];
+			if ( ! empty( $user_claim['error_description'] ) && is_scalar( $user_claim['error_description'] ) ) {
+				$message = (string) $user_claim['error_description'];
 			}
-			return new WP_Error( 'invalid-user-claim-' . $user_claim['error'], $message, $user_claim );
+			$code = is_scalar( $user_claim['error'] ) ? 'invalid-user-claim-' . $user_claim['error'] : 'invalid-user-claim';
+			return new WP_Error( $code, $message, $user_claim );
 		}
 
 		// Make sure the id_token sub equals the user_claim sub, according to spec.

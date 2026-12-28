@@ -461,9 +461,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 
 		// Redirect user back to login page.
 		wp_redirect(
-			wp_login_url() .
-			'?login-error=' . $error->get_error_code() .
-			'&message=' . urlencode( $error->get_error_message() )
+			add_query_arg(
+				array(
+					'login-error' => urlencode( $error->get_error_code() ),
+					'message' => urlencode( $error->get_error_message() ),
+				),
+				wp_login_url()
+			)
 		);
 		exit;
 	}

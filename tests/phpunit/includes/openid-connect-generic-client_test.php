@@ -44,6 +44,67 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An error response is always reported as text, because some providers send `error` as an object.
+	 *
+	 * @dataProvider token_error_provider
+	 *
+	 * @group ClientTests
+	 *
+	 * @param string     $body    The token response's body.
+	 * @param string|int $code    The expected error code.
+	 * @param string     $message The expected error message.
+	 */
+	public function test_token_response_errors_are_text( $body, $code, $message ) {
+		$result = $this->create_client()->get_token_response( array( 'body' => $body ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( $code, $result->get_error_code() );
+		$this->assertSame( $message, $result->get_error_message() );
+		$this->assertSame( array( 'body' => $body ), $result->get_error_data(), 'The log gets the whole response.' );
+	}
+
+	/**
+	 * Token responses that report an error.
+	 *
+	 * @return array
+	 */
+	public function token_error_provider() {
+		return array(
+			'standard'                 => array( '{"error":"invalid_grant","error_description":"Token is not active"}', 'invalid_grant', 'Token is not active' ),
+			'no description'           => array( '{"error":"invalid_grant"}', 'invalid_grant', 'invalid_grant' ),
+			'error is an object'       => array( '{"error":{"code":400,"message":"Bad"}}', 'invalid-token', 'Invalid token.' ),
+			'object and a description' => array( '{"error":{"code":400},"error_description":"Bad request"}', 'invalid-token', 'Bad request' ),
+			'error is a number'        => array( '{"error":400}', 400, '400' ),
+			'description is an object' => array( '{"error":"invalid_grant","error_description":{"a":1}}', 'invalid_grant', 'invalid_grant' ),
+			'error is empty'           => array( '{"error":"","error_description":"Bad request"}', 'invalid-token', 'Bad request' ),
+			'not an object'            => array( '"nope"', 'invalid-token', 'Invalid token.' ),
+		);
+	}
+
+	/**
+	 * An error in the user claim is always reported as text too.
+	 *
+	 * @group ClientTests
+	 */
+	public function test_user_claim_errors_are_text() {
+		$client = $this->create_client();
+
+		$standard = $client->validate_user_claim( array( 'error' => 'invalid_token', 'error_description' => 'Expired' ), array( 'sub' => '1' ) );
+		$this->assertSame( 'invalid-user-claim-invalid_token', $standard->get_error_code() );
+		$this->assertSame( 'Expired', $standard->get_error_message() );
+
+		$description = $client->validate_user_claim( array( 'error' => 'invalid_token', 'error_description' => array( 'a' => 1 ) ), array( 'sub' => '1' ) );
+		$this->assertSame( 'invalid-user-claim-invalid_token', $description->get_error_code() );
+		$this->assertSame( 'Error from the IDP.', $description->get_error_message() );
+
+		$claim = array( 'error' => array( 'code' => 401 ), 'error_description' => array( 'a' => 1 ) );
+		$malformed = $client->validate_user_claim( $claim, array( 'sub' => '1' ) );
+		$this->assertSame( 'invalid-user-claim', $malformed->get_error_code() );
+		$this->assertSame( 'Error from the IDP.', $malformed->get_error_message() );
+		$this->assertSame( $claim, $malformed->get_error_data(), 'The log gets the whole claim.' );
+	}
+
+	/**
 	 * Test get_issuer_from_endpoint extracts base URL correctly.
 	 *
 	 * @dataProvider issuer_extraction_provider

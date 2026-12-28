@@ -506,6 +506,67 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The login page gets the whole error, whatever is in the error or already in the page's address.
+	 *
+	 * @dataProvider error_redirect_provider
+	 *
+	 * @group ClientWrapperTests
+	 *
+	 * @param string $login_url The site's login page address.
+	 * @param string $code      The error code.
+	 * @param array  $expected  The query arguments the login page gets.
+	 */
+	public function test_error_redirect_keeps_login_page_address_intact( $login_url, $code, $expected ) {
+		$wrapper = new OpenID_Connect_Generic_Client_Wrapper(
+			$this->createMock( OpenID_Connect_Generic_Client::class ),
+			new OpenID_Connect_Generic_Option_Settings( array() ),
+			$this->createMock( OpenID_Connect_Generic_Option_Logger::class )
+		);
+		$use_login_url = static function () use ( $login_url ) {
+			return $login_url;
+		};
+		$capture = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'login_url', $use_login_url );
+		add_filter( 'wp_redirect', $capture );
+
+		$location = '';
+		try {
+			$wrapper->error_redirect( new WP_Error( $code, 'Bad & wrong: 100% + #1' ) );
+		} catch ( RuntimeException $redirect ) {
+			$location = $redirect->getMessage();
+		} finally {
+			remove_filter( 'login_url', $use_login_url );
+			remove_filter( 'wp_redirect', $capture );
+		}
+
+		wp_parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$this->assertStringStartsWith( 'https://example.com/wp-login.php?', $location );
+		$this->assertSame( $expected + array( 'message' => 'Bad & wrong: 100% + #1' ), $query );
+		$this->assertStringEndsWith( '&message=Bad+%26+wrong%3A+100%25+%2B+%231', $location );
+	}
+
+	/**
+	 * Login page addresses and error codes, and the query arguments the login page gets.
+	 *
+	 * @return array
+	 */
+	public function error_redirect_provider(): array {
+		$url = 'https://example.com/wp-login.php';
+		return array(
+			'plain address'             => array( $url, 'invalid_client', array( 'login-error' => 'invalid_client' ) ),
+			'address with a query'      => array( $url . '?lang=fr', 'invalid_client', array( 'lang' => 'fr', 'login-error' => 'invalid_client' ) ),
+			'address with an encoded query' => array(
+				$url . '?redirect_to=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2',
+				'invalid_client',
+				array( 'redirect_to' => 'https://example.com/a?b=1&c=2', 'login-error' => 'invalid_client' ),
+			),
+			'code with URL characters'  => array( $url, 'a&b#c', array( 'login-error' => 'a&b#c' ) ),
+		);
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh does nothing when user not logged in.
 	 *
 	 * @group ClientWrapperTests
