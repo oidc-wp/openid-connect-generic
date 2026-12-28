@@ -145,6 +145,30 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Settings are only imported over HTTPS outside local development.
+	 *
+	 * The test site has no environment type set, so WordPress treats it as production.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_fetch_discovery_document_requires_https_outside_local_development() {
+		if ( 'local' === wp_get_environment_type() ) {
+			$this->markTestSkipped( 'The test site is a local environment.' );
+		}
+
+		add_filter( 'pre_http_request', array( $this, 'mock_valid_discovery_response' ), 10, 3 );
+		$result = $this->call_private_method(
+			$this->create_settings_page(),
+			'fetch_discovery_document',
+			array( 'http://idp.example.com/.well-known/openid-configuration' )
+		);
+		remove_filter( 'pre_http_request', array( $this, 'mock_valid_discovery_response' ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'discovery-url-not-https', $result->get_error_code() );
+	}
+
+	/**
 	 * Test fetch_discovery_document with missing required fields.
 	 *
 	 * @group SettingsPageTests
