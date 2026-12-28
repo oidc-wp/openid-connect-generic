@@ -638,7 +638,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			),
 			'endpoint_jwks' => array(
 				'title'       => __( 'JWKS URI', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Identity provider JWKS (JSON Web Key Set) endpoint for JWT signature verification. Usually found at /.well-known/jwks.json', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'The address of your identity provider\'s signing keys, used to verify ID token signatures. Recommended. If empty, signatures are not verified, and the plugin relies on the HTTPS connection to the token endpoint instead. Usually found at /.well-known/jwks.json', 'daggerhart-openid-connect-generic' ),
 				'example'     => 'https://example.com/.well-known/jwks.json',
 				'type'        => 'text',
 			),
