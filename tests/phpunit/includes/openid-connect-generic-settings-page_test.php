@@ -127,6 +127,24 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A JWKS URI filled in by discovery can be cleared, and stays empty (#739).
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_jwks_uri_can_be_cleared() {
+		$option = ( new OpenID_Connect_Generic_Option_Settings( array() ) )->get_option_name();
+		$before = get_option( $option );
+		update_option( $option, array( 'endpoint_jwks' => 'https://example.com/jwks.json' ) );
+
+		$saved = $this->create_settings_page()->sanitize_settings( array( 'endpoint_jwks' => '' ) );
+		update_option( $option, $saved );
+		$settings = new OpenID_Connect_Generic_Option_Settings( array() );
+		false === $before ? delete_option( $option ) : update_option( $option, $before );
+
+		$this->assertSame( '', $settings->endpoint_jwks );
+	}
+
+	/**
 	 * Test fetch_discovery_document with missing required fields.
 	 *
 	 * @group SettingsPageTests

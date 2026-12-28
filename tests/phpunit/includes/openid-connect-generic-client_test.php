@@ -82,6 +82,43 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without a JWKS URI the ID token is read without a signature check, and the log explains what that relies on (#739).
+	 *
+	 * @group ClientTests
+	 */
+	public function test_empty_jwks_uri_relies_on_https_and_is_logged() {
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$logger->expects( $this->once() )->method( 'log' )->with(
+			$this->logicalAnd( $this->stringContains( 'signatures are not verified' ), $this->stringContains( 'HTTPS connection to the token endpoint' ) ),
+			'jwks-not-configured-insecure'
+		);
+		$token = 'header.' . rtrim( strtr( base64_encode( '{"sub":"123"}' ), '+/', '-_' ), '=' ) . '.signature';
+
+		$claim = $this->create_client( array(), $logger )->get_id_token_claim( array( 'id_token' => $token ) );
+
+		$this->assertSame( array( 'sub' => '123' ), $claim );
+	}
+
+	/**
+	 * With a JWKS URI whose keys can't be fetched, the login fails instead of skipping the signature check (#739).
+	 *
+	 * @group ClientTests
+	 */
+	public function test_unreachable_jwks_uri_never_skips_the_signature_check() {
+		$unreachable = static function () {
+			return new WP_Error( 'http_request_failed', 'Timed out' );
+		};
+		$header = rtrim( strtr( base64_encode( '{"alg":"RS256","kid":"a"}' ), '+/', '-_' ), '=' );
+		$claims = rtrim( strtr( base64_encode( '{"sub":"123"}' ), '+/', '-_' ), '=' );
+
+		add_filter( 'pre_http_request', $unreachable );
+		$claim = $this->create_client( array( 'endpoint_jwks' => 'https://example.com/unreachable-jwks.json' ) )->get_id_token_claim( array( 'id_token' => $header . '.' . $claims . '.c2ln' ) );
+		remove_filter( 'pre_http_request', $unreachable );
+
+		$this->assertWPError( $claim );
+	}
+
+	/**
 	 * An error in the user claim is always reported as text too.
 	 *
 	 * @group ClientTests
@@ -475,7 +512,7 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 	 *
 	 * @return OpenID_Connect_Generic_Client
 	 */
-	private function create_client( $settings = array() ) {
+	private function create_client( $settings = array(), $logger = null ) {
 		$default_settings = array(
 			'client_id'          => 'test_client',
 			'client_secret'      => 'test_secret',
@@ -494,7 +531,9 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 
 		$merged = array_merge( $default_settings, $settings );
 
-		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		if ( null === $logger ) {
+			$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		}
 
 		return new OpenID_Connect_Generic_Client(
 			$merged['client_id'],
