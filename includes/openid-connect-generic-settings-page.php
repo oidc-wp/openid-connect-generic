@@ -596,7 +596,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			),
 			'client_id'         => array(
 				'title'       => __( 'Client ID', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'The ID this client will be recognized as when connecting the to Identity provider server.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'The ID this client will be recognized as when connecting to the identity provider.', 'daggerhart-openid-connect-generic' ),
 				'example'     => 'my-wordpress-client-id',
 				'type'        => 'text',
 			),
