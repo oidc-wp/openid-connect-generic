@@ -24,6 +24,7 @@
 * Fix: Login errors are shown when another plugin adds a query string to the login URL. With Auto Login, users were sent straight back to the identity provider.
 * Fix: An identity provider error response in an unexpected format is shown as a login error instead of crashing the request.
 * Fix: A new Client Secret is saved as entered, apart from spaces and line breaks at the ends. Characters such as `%` and `<` could be changed before.
+* Fix: On servers without PHP's `mbstring` extension, logins crashed when the identity provider's keys couldn't be fetched.
 * Fix: Importing a discovery document no longer changes settings that constants set.
 * Removed: The "Redirect to the login screen when session is expired" setting and its `OIDC_REDIRECT_ON_LOGOUT` constant, which have had no effect since 3.10.1.
 * Deprecated: The `openid-connect-login-button` and `openid-connect-login-button-icon` CSS classes, and the `OpenID_Connect_Generic_Option_Logger` class's `OPTION_NAME`, `get_option_name()`, `get_logs_table()` and use outside the plugin. They will be removed in 4.0.0: https://github.com/oidc-wp/openid-connect-generic/discussions/765

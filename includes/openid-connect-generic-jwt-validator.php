@@ -371,8 +371,27 @@ class OpenID_Connect_Generic_JWT_Validator {
 			'content_type'  => wp_remote_retrieve_header( $response, 'content-type' ),
 			'retry_after'   => wp_remote_retrieve_header( $response, 'retry-after' ),
 			'cache_control' => wp_remote_retrieve_header( $response, 'cache-control' ),
-			'body'          => mb_strcut( $body, 0, self::LOGGED_BODY_LENGTH, 'UTF-8' ),
+			'body'          => $this->cut_text( $body, self::LOGGED_BODY_LENGTH ),
 		);
+	}
+
+	/**
+	 * Cut text to a number of bytes without splitting a UTF-8 character.
+	 *
+	 * Does without mb_strcut(), because mbstring is optional and WordPress has no fallback for it.
+	 *
+	 * @param string $text   The text.
+	 * @param int    $length The most bytes to keep.
+	 *
+	 * @return string
+	 */
+	private function cut_text( $text, $length ) {
+		if ( strlen( $text ) <= $length ) {
+			return $text;
+		}
+
+		// Drop a character that lost its last bytes.
+		return (string) preg_replace( '/(?:[\xC0-\xDF]|[\xE0-\xEF][\x80-\xBF]?|[\xF0-\xF7][\x80-\xBF]{0,2})\z/', '', substr( $text, 0, $length ) );
 	}
 
 	/**
