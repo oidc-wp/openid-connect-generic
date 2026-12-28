@@ -2,10 +2,10 @@
 # This file is distributed under the GPL-2.0+.
 msgid ""
 msgstr ""
-"Project-Id-Version: OpenID Connect Generic 3.12.1\n"
+"Project-Id-Version: OpenID Connect Generic 3.13.0\n"
 "Report-Msgid-Bugs-To: "
 "https://github.com/oidc-wp/openid-connect-generic/issues\n"
-"POT-Creation-Date: 2026-12-17 22:54:13+00:00\n"
+"POT-Creation-Date: 2026-12-28 15:32:00+00:00\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -25,374 +25,640 @@ msgstr ""
 "X-Textdomain-Support: yes\n"
 "X-Generator: grunt-wp-i18n 1.0.3\n"
 
-#: includes/functions.php:35
+#: includes/functions.php:41
 msgid "OpenID Connect Generic is not running because its dependencies are missing."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:297
-#: includes/openid-connect-generic-client.php:293
+#: includes/openid-connect-generic-client-wrapper.php:459
+#: includes/openid-connect-generic-client.php:295
 msgid "Invalid state."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:673
+#: includes/openid-connect-generic-client-wrapper.php:571
+#: includes/openid-connect-generic-login-form.php:505
+msgid "Your session has expired. Please log in again."
+msgstr ""
+
+#: includes/openid-connect-generic-client-wrapper.php:900
 msgid "User identity is not linked to an existing WordPress user."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:736
+#: includes/openid-connect-generic-client-wrapper.php:960
 msgid "Invalid user."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:957
+#: includes/openid-connect-generic-client-wrapper.php:1137
+msgid "The logout token is invalid."
+msgstr ""
+
+#: includes/openid-connect-generic-client-wrapper.php:1165
+msgid "Logout token has already been used."
+msgstr ""
+
+#: includes/openid-connect-generic-client-wrapper.php:1395
 msgid "No appropriate username found."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:967
+#: includes/openid-connect-generic-client-wrapper.php:1405
 #. translators: %1$s is the santitized version of the username from the IDP.
 msgid "Username %1$s could not be sanitized."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:989
+#: includes/openid-connect-generic-client-wrapper.php:1427
 #. translators: %1$s is the configured User Claim nickname key.
 msgid "No nickname found in user claim using key: %1$s."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1127
+#: includes/openid-connect-generic-client-wrapper.php:1565
 msgid "User claim incomplete."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1230
+#: includes/openid-connect-generic-client-wrapper.php:1668
 msgid "Bad user claim result."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1296
-#: includes/openid-connect-generic-client-wrapper.php:1404
+#: includes/openid-connect-generic-client-wrapper.php:1734
+#: includes/openid-connect-generic-client-wrapper.php:1842
 msgid ""
 "Your login could not be linked to an existing account. Contact the site "
 "administrator."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1319
+#: includes/openid-connect-generic-client-wrapper.php:1757
 msgid "Can not authorize."
 msgstr ""
 
-#: includes/openid-connect-generic-client-wrapper.php:1348
+#: includes/openid-connect-generic-client-wrapper.php:1786
 msgid "Failed user creation."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:289
+#: includes/openid-connect-generic-client.php:291
 msgid "Missing state."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:308
+#: includes/openid-connect-generic-client.php:310
 msgid "Missing authentication code."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:354
+#: includes/openid-connect-generic-client.php:356
 msgid "Request for authentication token failed."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:387
+#: includes/openid-connect-generic-client.php:389
 msgid "Refresh token failed."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:402
+#: includes/openid-connect-generic-client.php:404
 msgid "Missing token body."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:410
+#: includes/openid-connect-generic-client.php:412
+#: includes/openid-connect-generic-client.php:419
 msgid "Invalid token."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:464
+#: includes/openid-connect-generic-client.php:468
 msgid "Request for userinfo failed."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:628
+#: includes/openid-connect-generic-client.php:632
 msgid "Invalid nonce."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:831
+#: includes/openid-connect-generic-client.php:835
 msgid "Missing authentication state."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:868
+#: includes/openid-connect-generic-client.php:872
 msgid "No identity token."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:908
+#: includes/openid-connect-generic-client.php:897
 msgid "Missing identity token."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:967
+#: includes/openid-connect-generic-client.php:991
 msgid "Bad ID token claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:972
+#: includes/openid-connect-generic-client.php:996
 msgid "No subject identity."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:977
-#: includes/openid-connect-generic-jwt-validator.php:561
+#: includes/openid-connect-generic-client.php:1001
+#: includes/openid-connect-generic-jwt-validator.php:588
 msgid "Token missing expiration claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:980
+#: includes/openid-connect-generic-client.php:1004
 msgid "Token has expired."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:985
-#: includes/openid-connect-generic-jwt-validator.php:569
+#: includes/openid-connect-generic-client.php:1009
+#: includes/openid-connect-generic-jwt-validator.php:596
 msgid "Token missing issued at claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:990
-#: includes/openid-connect-generic-jwt-validator.php:577
+#: includes/openid-connect-generic-client.php:1014
+#: includes/openid-connect-generic-jwt-validator.php:604
 msgid "Token missing audience claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1003
-#: includes/openid-connect-generic-jwt-validator.php:594
+#: includes/openid-connect-generic-client.php:1027
+#: includes/openid-connect-generic-jwt-validator.php:621
 msgid "Token audience does not match client."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1013
-#: includes/openid-connect-generic-jwt-validator.php:603
+#: includes/openid-connect-generic-client.php:1037
+#: includes/openid-connect-generic-jwt-validator.php:630
 msgid "Token missing issuer claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1029
-#: includes/openid-connect-generic-jwt-validator.php:619
+#: includes/openid-connect-generic-client.php:1053
+#: includes/openid-connect-generic-jwt-validator.php:646
 msgid "Token issuer does not match expected issuer."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1039
+#: includes/openid-connect-generic-client.php:1063
 msgid "No matching acr values."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1059
+#: includes/openid-connect-generic-client.php:1083
 msgid "Bad user claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1079
+#: includes/openid-connect-generic-client.php:1103
 msgid "Invalid user claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1084
+#: includes/openid-connect-generic-client.php:1108
 msgid "Error from the IDP."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1094
+#: includes/openid-connect-generic-client.php:1119
 msgid "Incorrect user claim."
 msgstr ""
 
-#: includes/openid-connect-generic-client.php:1101
+#: includes/openid-connect-generic-client.php:1126
 msgid "Unauthorized access."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:201
-#: includes/openid-connect-generic-jwt-validator.php:268
+#: includes/openid-connect-generic-jwt-validator.php:204
+#: includes/openid-connect-generic-jwt-validator.php:294
 msgid "Failed to fetch JWKS from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:279
+#: includes/openid-connect-generic-jwt-validator.php:272
+msgid "The identity provider's keys have expired and could not be fetched again."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:305
 #. translators: %d is the HTTP response code
 msgid "JWKS endpoint returned HTTP %d"
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:293
+#: includes/openid-connect-generic-jwt-validator.php:319
 msgid "Invalid JWKS format received from identity provider."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:553
+#: includes/openid-connect-generic-jwt-validator.php:580
 msgid "Token missing subject claim."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:818
+#: includes/openid-connect-generic-jwt-validator.php:917
+msgid "Logout token is not a signed JWT."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:924
+msgid "Logout tokens need an issuer to check against. Set the Issuer setting."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:957
+msgid "Logout token missing back-channel logout event."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:961
+msgid "Logout token missing both subject and session ID claims."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:966
+msgid "Logout token subject claim must be a string or integer."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:970
+msgid "Logout token session ID claim must be a string."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:974
+msgid "Logout token must not contain a nonce claim."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:978
+msgid "Logout token missing JWT ID claim."
+msgstr ""
+
+#: includes/openid-connect-generic-jwt-validator.php:997
 msgid "JWKS URI not configured. JWT signature verification requires JWKS endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-jwt-validator.php:874
+#: includes/openid-connect-generic-jwt-validator.php:1053
 #. translators: %s is the error message
 msgid "JWT verification failed: %s"
 msgstr ""
 
-#: includes/openid-connect-generic-login-form.php:147
+#: includes/openid-connect-generic-login-form.php:314
+msgid "Returning customer?"
+msgstr ""
+
+#: includes/openid-connect-generic-login-form.php:467
+#. translators: %s is the text of the OpenID Connect login button.
+msgid "Please log in with the \"%s\" button."
+msgstr ""
+
+#: includes/openid-connect-generic-login-form.php:526
 #. translators: %1$s is the error code from the IDP.
 msgid "ERROR (%1$s)"
 msgstr ""
 
-#: includes/openid-connect-generic-login-form.php:167
-msgid "Login with OpenID Connect"
+#: includes/openid-connect-generic-login-form.php:670
+msgid "or"
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:230
+#: includes/openid-connect-generic-login-preview.php:289
+msgid "Preview expired"
+msgstr ""
+
+#: includes/openid-connect-generic-login-preview.php:290
+msgid "This preview has expired. Reload the settings page to preview again."
+msgstr ""
+
+#: includes/openid-connect-generic-option-logger.php:281
+#: src/Admin/LogsListTable.php:185
 msgid "Details"
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:231
+#: includes/openid-connect-generic-option-logger.php:282
 msgid "Data"
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:238
+#: includes/openid-connect-generic-option-logger.php:289
 msgid "Date"
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:242
+#: includes/openid-connect-generic-option-logger.php:293
+#: src/Admin/LogsListTable.php:183
 msgid "Type"
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:246
+#: includes/openid-connect-generic-option-logger.php:297
+#: src/Admin/LogsListTable.php:184
 msgid "User"
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:250
+#: includes/openid-connect-generic-option-logger.php:301
 msgid "URI "
 msgstr ""
 
-#: includes/openid-connect-generic-option-logger.php:254
+#: includes/openid-connect-generic-option-logger.php:305
 msgid "Response&nbsp;Time&nbsp;(sec)"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:127
-msgid "OpenID Connect - Generic Client"
-msgstr ""
-
-#: includes/openid-connect-generic-settings-page.php:128
+#: includes/openid-connect-generic-settings-page.php:150
+#: includes/openid-connect-generic-settings-page.php:151
 msgid "OpenID Connect Client"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:152
-msgid "Client Settings"
+#: includes/openid-connect-generic-settings-page.php:177
+msgid "Constants"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:159
-msgid "WordPress User Settings"
+#: includes/openid-connect-generic-settings-page.php:219
+msgid "Hide Import from Discovery Document"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:166
-msgid "Authorization Settings"
-msgstr ""
-
-#: includes/openid-connect-generic-settings-page.php:173
-msgid "Log Settings"
+#: includes/openid-connect-generic-settings-page.php:220
+msgid "true or false"
 msgstr ""
 
 #: includes/openid-connect-generic-settings-page.php:231
-msgid "Login Type"
+#. translators: %s: wp-config.php
+msgid ""
+"Define these in %s to set a setting there instead of on this page. A "
+"setting set by a constant can't be changed here."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:232
-msgid "Select how the client (login form) should provide login options."
+#: includes/openid-connect-generic-settings-page.php:241
+msgid "Constant"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:235
-msgid "OpenID Connect button on login form"
-msgstr ""
-
-#: includes/openid-connect-generic-settings-page.php:236
-msgid "Auto Login - SSO"
-msgstr ""
-
-#: includes/openid-connect-generic-settings-page.php:237
-msgid "Shortcode Only"
+#: includes/openid-connect-generic-settings-page.php:242
+msgid "Setting"
 msgstr ""
 
 #: includes/openid-connect-generic-settings-page.php:243
-msgid "Login Button Text"
+msgid "Value"
 msgstr ""
 
 #: includes/openid-connect-generic-settings-page.php:244
+msgid "Set on this site"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:253
+msgid "Yes"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:286
+msgid "1 or 0"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:288
+msgid "A number"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:291
+#. translators: %s: the allowed values.
+msgid "One of %s"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:294
+#. translators: %s: the allowed values.
+msgid "An array of any of %s"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:296
+msgid "Text"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:316
+msgid "Client"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:317
+msgid "Endpoints"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:318
+#: includes/openid-connect-generic-settings-page.php:928
+msgid "URLs"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:319
+#: includes/openid-connect-generic-settings-page.php:932
+msgid "Login"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:320
+msgid "Linking Users"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:321
+msgid "Profile"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:322
+msgid "Sessions"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:323
+#: includes/openid-connect-generic-settings-page.php:940
+msgid "Site Privacy"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:324
+#: includes/openid-connect-generic-settings-page.php:944
+msgid "Advanced"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:325
+msgid "Development"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:326
+msgid "Log Settings"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:416
+msgid "Redirect URI"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:418
+msgid ""
+"Give this to your identity provider as the redirect URI. It changes with "
+"Alternate Redirect URI on the Connection tab once saved."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:431
+#. translators: %s is the site address followed by a wildcard, such as
+#. https:example.com/*.
+msgid ""
+"A logout link with redirect_to sends users to that address instead. If your "
+"identity provider allows wildcards, you can register %s in place of these "
+"addresses."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:436
+msgid "Back-Channel Logout URL"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:438
+msgid ""
+"Give this to your identity provider as the back-channel logout URL. It only "
+"works with Back-Channel Logout ticked on the Users tab."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:441
+msgid "Login Link"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:443
+msgid ""
+"Starts a login with the identity provider from anywhere, for example a menu "
+"link or the identity provider's launch URL. Add redirect_to with a page's "
+"address to send users there afterwards."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:463
+msgid ""
+"Where users go after logging out of WordPress. With Auto Login it is the "
+"home page."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:474
+msgid ""
+"Where users go after logging out of WordPress: the login page. wp_lang is "
+"each user's language, so register the address for each language your users "
+"have."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:480
+msgid "Post Logout Redirect URI"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:489
+msgid "WooCommerce Post Logout Redirect URI"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:492
+msgid ""
+"Where users go after logging out from WooCommerce's My Account page. With "
+"WooCommerce Auto Login it is the home page."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:493
+msgid ""
+"Where users go after logging out from WooCommerce's My Account page: My "
+"Account."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:514
+msgid "Copy to clipboard"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:515
+msgid "Copied"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:562
+msgid "Login Type"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:563
+msgid "Select how the client (login form) should provide login options."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:566
+msgid "OpenID Connect button on login form"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:567
+#: includes/openid-connect-generic-settings-page.php:591
+msgid "Auto Login - SSO"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:568
+msgid "Shortcode Only"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:572
+msgid "Login Button Text"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:573
 msgid ""
 "Customize the text shown on the OpenID Connect login button. Leave empty to "
 "use the default text."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:250
+#: includes/openid-connect-generic-settings-page.php:578
 msgid "Login Button Icon"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:251
+#: includes/openid-connect-generic-settings-page.php:579
 msgid ""
 "URL of a PNG or SVG with a transparent background, shown before the text on "
 "the OpenID Connect login button. The icon is drawn in the button's text "
 "colour. Leave empty for no icon."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:257
+#: includes/openid-connect-generic-settings-page.php:584
+msgid "WooCommerce Login"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:585
+msgid ""
+"Add the OpenID Connect login button to the WooCommerce login forms, or with "
+"Auto Login skip the My Account login form."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:588
+msgid "Do not add"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:589
+msgid "Top of the login form"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:590
+msgid "Bottom of the login form"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:598
 msgid "Client ID"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:258
+#: includes/openid-connect-generic-settings-page.php:599
 msgid ""
-"The ID this client will be recognized as when connecting the to Identity "
-"provider server."
+"The ID this client will be recognized as when connecting to the identity "
+"provider."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:265
+#: includes/openid-connect-generic-settings-page.php:604
 msgid "Client Secret Key"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:266
+#: includes/openid-connect-generic-settings-page.php:605
 msgid ""
-"Arbitrary secret key the server expects from this client. Can be anything, "
-"but should be very unique."
+"The secret your identity provider issued for this client. Once saved, it's "
+"never shown here."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:272
+#: includes/openid-connect-generic-settings-page.php:610
 msgid "OpenID Scope"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:273
+#: includes/openid-connect-generic-settings-page.php:611
 msgid "Space separated list of scopes this client should access."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:280
+#: includes/openid-connect-generic-settings-page.php:616
 msgid "Login Endpoint URL"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:281
+#: includes/openid-connect-generic-settings-page.php:617
 msgid "Identify provider authorization endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:288
+#: includes/openid-connect-generic-settings-page.php:622
 msgid "Userinfo Endpoint URL"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:289
+#: includes/openid-connect-generic-settings-page.php:623
 msgid "Identify provider User information endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:296
+#: includes/openid-connect-generic-settings-page.php:628
 msgid "Token Validation Endpoint URL"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:297
+#: includes/openid-connect-generic-settings-page.php:629
 msgid "Identify provider token endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:304
+#: includes/openid-connect-generic-settings-page.php:634
 msgid "End Session Endpoint URL"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:305
+#: includes/openid-connect-generic-settings-page.php:635
 msgid "Identify provider logout endpoint."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:312
+#: includes/openid-connect-generic-settings-page.php:640
 msgid "JWKS URI"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:313
+#: includes/openid-connect-generic-settings-page.php:641
 msgid ""
-"Identity provider JWKS (JSON Web Key Set) endpoint for JWT signature "
-"verification. Usually found at /.well-known/jwks.json"
+"The address of your identity provider's signing keys, used to verify ID "
+"token signatures. Recommended. If empty, signatures are not verified, and "
+"the plugin relies on the HTTPS connection to the token endpoint instead. "
+"Usually found at /.well-known/jwks.json"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:320
+#: includes/openid-connect-generic-settings-page.php:646
 msgid "Issuer"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:321
+#: includes/openid-connect-generic-settings-page.php:647
 msgid ""
 "Identity provider issuer URL for JWT validation. If not set, the issuer "
 "will be automatically derived from the Login Endpoint URL. Only configure "
@@ -402,56 +668,123 @@ msgid ""
 "with the tenant ID from each token."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:328
+#: includes/openid-connect-generic-settings-page.php:652
 msgid "JWKS Cache TTL (seconds)"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:329
+#: includes/openid-connect-generic-settings-page.php:653
 msgid ""
 "Time in seconds to cache JWKS keys when the identity provider's response "
 "has no Cache-Control max-age. Default: 3600 (1 hour)"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:335
+#: includes/openid-connect-generic-settings-page.php:658
 msgid "ACR values"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:336
+#: includes/openid-connect-generic-settings-page.php:659
 msgid "Use a specific defined authentication contract from the IDP - optional."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:342
-msgid "Identity Key"
+#: includes/openid-connect-generic-settings-page.php:663
+msgid "Username Key"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:343
+#: includes/openid-connect-generic-settings-page.php:664
 msgid ""
-"Where in the user claim array to find the user's identification data. "
-"Possible standard values: preferred_username, name, or sub. If you're "
-"having trouble, use \"sub\"."
+"The claim used for the WordPress username of new users, and for matching "
+"existing users when Identify with User Name is on. The user's identity is "
+"always the sub claim."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:349
+#: includes/openid-connect-generic-settings-page.php:669
 msgid "HTTP Request Timeout"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:350
+#: includes/openid-connect-generic-settings-page.php:670
 msgid "Set the timeout for requests made to the IDP. Default value is 5."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:356
+#: includes/openid-connect-generic-settings-page.php:675
 msgid "Enforce Privacy"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:357
-msgid "Require users be logged in to see the site."
+#: includes/openid-connect-generic-settings-page.php:676
+msgid "Only show the site to logged in users"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:363
+#: includes/openid-connect-generic-settings-page.php:677
+msgid ""
+"A simple privacy option for sites with basic needs, not a security feature: "
+"don't rely on it to protect sensitive content. It doesn't cover uploaded "
+"files, WPGraphQL, or features other plugins offer to visitors who aren't "
+"logged in, such as forms. Sites that need more protection (or less) should "
+"use a dedicated plugin instead of this feature."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:678
+msgid "For visitors who aren't logged in:"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:680
+msgid "Pages and feeds send them to log in first."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:681
+msgid "The REST API refuses their requests."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:682
+msgid "They can't post comments, and pingbacks and trackbacks are turned off."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:687
+msgid "Password Login"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:688
+msgid ""
+"Block password logins for some users, so they must log in with OpenID "
+"Connect. Application Passwords still work. Blocked users also can't reset "
+"their password, so new blocked users don't get the WordPress \"set your "
+"password\" email."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:691
+msgid "Allowed for everyone"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:692
+msgid "Blocked for users linked to the identity provider"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:693
+msgid "Blocked except for the roles below"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:698
+msgid "Roles Allowed to Use a Password"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:699
+msgid ""
+"Used when Password Login is \"Blocked except for the roles below\". Roles "
+"added later are blocked until ticked here."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:702
+msgid "Users with no role"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:707
 msgid "Alternate Redirect URI"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:364
+#: includes/openid-connect-generic-settings-page.php:708
+msgid "Use the alternate redirect URI"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:709
 msgid ""
 "Provide an alternative redirect route. Useful if your server is causing "
 "issues with the default admin-ajax method. You must flush rewrite rules "
@@ -459,78 +792,93 @@ msgid ""
 "settings page."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:369
+#: includes/openid-connect-generic-settings-page.php:713
 msgid "Nickname Key"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:370
+#: includes/openid-connect-generic-settings-page.php:714
 msgid ""
 "Where in the user claim array to find the user's nickname. Possible "
 "standard values: preferred_username, name, or sub."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:376
+#: includes/openid-connect-generic-settings-page.php:719
 msgid "Email Formatting"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:377
+#: includes/openid-connect-generic-settings-page.php:720
 msgid ""
 "String from which the user's email address is built. Specify \"{email}\" as "
 "long as the user claim contains an email claim."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:383
+#: includes/openid-connect-generic-settings-page.php:725
 msgid "Display Name Formatting"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:384
+#: includes/openid-connect-generic-settings-page.php:726
 msgid "String from which the user's display name is built."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:390
+#: includes/openid-connect-generic-settings-page.php:731
 msgid "Identify with User Name"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:391
+#: includes/openid-connect-generic-settings-page.php:732
+msgid "Identify users by user name instead of email address"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:733
 msgid ""
 "If checked, the user's identity will be determined by the user name instead "
 "of the email address."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:396
+#: includes/openid-connect-generic-settings-page.php:737
 msgid "State time limit"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:397
+#: includes/openid-connect-generic-settings-page.php:738
 msgid "State valid time in seconds. Defaults to 180"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:402
+#: includes/openid-connect-generic-settings-page.php:742
 msgid "Use PKCE"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:403
-msgid ""
-"Send a PKCE (S256) code challenge with each login, as recommended by OAuth "
-"2.0 security guidance. Most IDPs support it. Turn it off only if your IDP "
-"rejects logins with it."
+#: includes/openid-connect-generic-settings-page.php:743
+msgid "Send a PKCE code challenge with each login"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:409
+#: includes/openid-connect-generic-settings-page.php:744
+msgid ""
+"Uses S256, as OAuth 2.0 security guidance recommends. Most IDPs support it. "
+"Turn it off only if your IDP rejects logins with it."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:748
 msgid "Enable Refresh Token"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:410
+#: includes/openid-connect-generic-settings-page.php:749
+msgid "Refresh access tokens"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:750
 msgid ""
 "If checked, support refresh tokens used to obtain access tokens from "
 "supported IDPs."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:415
+#: includes/openid-connect-generic-settings-page.php:754
 msgid "Disable SSL Verify"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:417
+#: includes/openid-connect-generic-settings-page.php:755
+msgid "Skip SSL certificate checks"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:757
 #. translators: %1$s HTML tags for layout/styles (strong tag start with warning
 #. class), %2$s closing HTML tag for styles.
 msgid ""
@@ -540,11 +888,15 @@ msgid ""
 "production, fix your SSL certificates instead."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:422
+#: includes/openid-connect-generic-settings-page.php:761
 msgid "Allow Internal IDP"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:424
+#: includes/openid-connect-generic-settings-page.php:762
+msgid "Allow an identity provider on a private network"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:764
 #. translators: %1$s HTML tags for layout/styles (strong tag start with warning
 #. class), %2$s closing HTML tag for styles.
 msgid ""
@@ -554,22 +906,30 @@ msgid ""
 "protection can expose your server to security risks.%2$s"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:429
+#: includes/openid-connect-generic-settings-page.php:768
 msgid "Link Existing Users"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:430
+#: includes/openid-connect-generic-settings-page.php:769
+msgid "Link to existing WordPress users"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:770
 msgid ""
 "If a WordPress account already exists with the same identity as a "
 "newly-authenticated user over OpenID Connect, login as that user instead of "
 "generating an error."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:436
+#: includes/openid-connect-generic-settings-page.php:774
 msgid "Link Users Without Verified Email"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:438
+#: includes/openid-connect-generic-settings-page.php:775
+msgid "Link users whose email address isn't verified"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:777
 #. translators: %1$s HTML tags for layout/styles (strong tag start with warning
 #. class), %2$s closing HTML tag for styles.
 msgid ""
@@ -582,11 +942,15 @@ msgid ""
 "user, including administrators.%2$s"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:444
+#: includes/openid-connect-generic-settings-page.php:781
 msgid "Create user if does not exist"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:445
+#: includes/openid-connect-generic-settings-page.php:782
+msgid "Create a WordPress user for new identities"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:783
 msgid ""
 "If the user identity is not linked to an existing WordPress user, it is "
 "created. If this setting is not enabled, and if the user authenticates with "
@@ -594,11 +958,15 @@ msgid ""
 "authentication will fail."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:451
+#: includes/openid-connect-generic-settings-page.php:787
 msgid "Redirect Back to Origin Page"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:452
+#: includes/openid-connect-generic-settings-page.php:788
+msgid "Return users to the page they logged in from"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:789
 msgid ""
 "After a successful OpenID Connect authentication, this will redirect the "
 "user back to the page on which they clicked the OpenID Connect login "
@@ -609,110 +977,309 @@ msgid ""
 "account page."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:458
-msgid "Redirect to the login screen when session is expired"
+#: includes/openid-connect-generic-settings-page.php:793
+msgid "Back-Channel Logout"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:459
+#: includes/openid-connect-generic-settings-page.php:794
+msgid "Log users out when the identity provider ends their session"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:795
 msgid ""
-"When enabled, this will automatically redirect the user back to the "
-"WordPress login page if their access token has expired."
+"For example when they log out elsewhere or their account is disabled. Give "
+"the identity provider the Back-Channel Logout URL from the URLs tab."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:465
+#: includes/openid-connect-generic-settings-page.php:800
 msgid "Enable Logging"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:466
+#: includes/openid-connect-generic-settings-page.php:801
+msgid "Keep a debug log"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:802
 msgid "Very simple log messages for debugging purposes."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:472
+#: includes/openid-connect-generic-settings-page.php:806
+#: src/Admin/LogsPage.php:286
 msgid "Log Limit"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:473
+#: includes/openid-connect-generic-settings-page.php:807
 msgid ""
-"Number of items to keep in the log. These logs are stored as an option in "
-"the database, so space is limited."
+"How many of the newest log entries to keep. Older entries are removed as "
+"new ones are added."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:537
-msgid "Notes"
+#: includes/openid-connect-generic-settings-page.php:811
+#: src/Admin/LogsPage.php:282
+msgid "Verbose Logging"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:540
-msgid "Redirect URI"
+#: includes/openid-connect-generic-settings-page.php:812
+msgid "Also log routine events"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:544
-msgid "Login Button Shortcode"
+#: includes/openid-connect-generic-settings-page.php:813
+msgid ""
+"Adds an entry each time a login URL is built and for every token, token "
+"refresh and user info request. On a busy site these can fill the log and "
+"push out errors, so turn this on only while troubleshooting."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:548
-msgid "Authentication URL Shortcode"
+#: includes/openid-connect-generic-settings-page.php:924
+msgid "Connection"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:553
+#: includes/openid-connect-generic-settings-page.php:936
+msgid "Users"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:948
+#: src/Admin/PageNav.php:76
 msgid "Logs"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:642
+#: includes/openid-connect-generic-settings-page.php:990
+msgid "OpenID Connect Client - Settings"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1000
+msgid "Settings sections"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1046
+msgid "Login Button Shortcode"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1052
+#. translators: %s: the shortcode attribute that shows the login button to
+#. logged in users.
+msgid "Shown only to logged out visitors. Add %s to show it to logged in users too."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1058
+msgid "Authentication URL Shortcode"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1070
+msgid "View Logs"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1124
+msgid "Login page"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1125
+msgid "WooCommerce My Account"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1126
+msgid "Shortcode"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1139
+msgid ""
+"My Account as a logged out visitor sees it, in your theme. Checkout's "
+"Returning customer form shows the button the same way."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1144
+msgid "The button is shown above the login form."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1145
+msgid ""
+"Auto Login sends visitors straight to the identity provider. This is the "
+"page they see after logging out."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1146
+msgid "Shortcode Only leaves the login page unchanged."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1149
+msgid "My Account is left unchanged."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1152
+msgid ""
+"Auto Login sends visitors straight to the identity provider, so they never "
+"see this form."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1155
+msgid "The shortcode's button, styled by your theme."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1157
+msgid "This page has no dark mode."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1158
+msgid "Sent straight to the identity provider"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1163
+msgid "Preview"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1166
+msgid "Page to preview"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1171
+msgid "Colour scheme"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1172
+msgid "Light"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1173
+msgid "Dark"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1178
+msgid "Login button preview"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1261
+#: includes/openid-connect-generic-settings-page.php:1262
+msgid "Show what you entered"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1263
+msgid "Hide what you entered"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1278
+msgid "Remove the saved secret"
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1299
+msgid "Leave the field empty to keep it, or enter a new secret to replace it."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1319
+msgid "Not set."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1325
+#. translators: %d: number of characters in the secret
+msgid "Set: %d character."
+msgid_plural "Set: %d characters."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/openid-connect-generic-settings-page.php:1332
+#. translators: 1: number of characters in the secret, 2: its last four
+#. characters
+msgid "Set: %1$d character, ends in …%2$s"
+msgid_plural "Set: %1$d characters, ends in …%2$s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/openid-connect-generic-settings-page.php:1454
 msgid "Example"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:655
-msgid "Enter your OpenID Connect identity provider settings."
+#: includes/openid-connect-generic-settings-page.php:1463
+#. translators: %s is the name of a PHP constant, such as OIDC_CLIENT_ID.
+msgid "Set by the %s constant."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:664
-msgid "Modify the interaction between OpenID Connect and WordPress users."
+#: includes/openid-connect-generic-settings-page.php:1492
+msgid "How people log in, and how the login button looks."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:673
-msgid "Control the authorization mechanics of the site."
+#: includes/openid-connect-generic-settings-page.php:1501
+msgid "The details your identity provider gave this site when you registered it."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:682
+#: includes/openid-connect-generic-settings-page.php:1510
+msgid "How identity provider accounts are matched to WordPress users, or created."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1520
+msgid ""
+"Where to reach your identity provider. Importing a discovery document fills "
+"these in."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1522
+msgid "Where to reach your identity provider."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1552
+msgid "Most sites can leave these as they are."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1563
+msgid ""
+"These settings are for local development only. Each one turns off a "
+"security check, so leave them off on a live site."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1574
+msgid "How details from the identity provider fill in the WordPress profile."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1583
+msgid "Where users go after logging in, and how their sessions end."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1592
+msgid "Who can see the site."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1601
+msgid "Addresses to give your identity provider, and to link to."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1610
 msgid "Log information about login attempts through OpenID Connect Generic."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:697
+#: includes/openid-connect-generic-settings-page.php:1625
 msgid "Please enter a discovery URL."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:706
+#: includes/openid-connect-generic-settings-page.php:1634
 msgid "Invalid discovery URL format."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:717
+#: includes/openid-connect-generic-settings-page.php:1644
 msgid "Discovery URL must use HTTPS in production environments."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:737
+#: includes/openid-connect-generic-settings-page.php:1664
 #. translators: %s: error message
 msgid "Failed to fetch discovery document: %s"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:749
+#: includes/openid-connect-generic-settings-page.php:1676
 #. translators: %d: HTTP status code
 msgid "Discovery document request returned HTTP %d."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:762
+#: includes/openid-connect-generic-settings-page.php:1689
 msgid "Discovery document is not valid JSON."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:781
+#: includes/openid-connect-generic-settings-page.php:1708
 #. translators: %s: comma-separated list of missing fields
 msgid "Discovery document is missing required fields: %s"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:846
+#: includes/openid-connect-generic-settings-page.php:1785
 msgid "Security check failed. Please try again."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:890
+#: includes/openid-connect-generic-settings-page.php:1832
 #. translators: %d: number of fields populated
 msgid ""
 "Configuration loaded successfully! %d field was populated. Review the "
@@ -723,49 +1290,56 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/openid-connect-generic-settings-page.php:917
+#: includes/openid-connect-generic-settings-page.php:1849
+#. translators: %s: comma-separated list of constant names
+msgid "Some settings weren't changed because constants set them: %s."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1879
+msgid ""
+"Give this to your identity provider as the redirect URI when you register "
+"this site."
+msgstr ""
+
+#: includes/openid-connect-generic-settings-page.php:1905
 msgid "Quick Setup: Import from Discovery Document"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:921
+#: includes/openid-connect-generic-settings-page.php:1909
 msgid ""
 "Auto-populate endpoint settings from your identity provider's OpenID "
 "Connect discovery document. After loading, review the populated fields "
 "below and click \"Save Changes\" to apply."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:929
+#: includes/openid-connect-generic-settings-page.php:1917
 msgid "Discovery URL"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:941
+#: includes/openid-connect-generic-settings-page.php:1929
 msgid "Enter your identity provider's OpenID Connect discovery endpoint URL."
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:943
+#: includes/openid-connect-generic-settings-page.php:1931
 msgid "Examples:"
 msgstr ""
 
-#: includes/openid-connect-generic-settings-page.php:954
+#: includes/openid-connect-generic-settings-page.php:1944
 msgid "Load Configuration"
 msgstr ""
 
-#: openid-connect-generic.php:304
-msgid "Private site"
-msgstr ""
-
-#: openid-connect-generic.php:324
+#: openid-connect-generic.php:386
 #. translators: %s: the composer install command
 msgid ""
 "OpenID Connect Generic is not running because its dependencies are missing. "
 "Install the plugin from WordPress.org, or run %s in the plugin folder."
 msgstr ""
 
-#: openid-connect-generic.php:358
+#: openid-connect-generic.php:420
 msgid "OpenID Connect Generic - Security Configuration Required"
 msgstr ""
 
-#: openid-connect-generic.php:365
+#: openid-connect-generic.php:427
 #. translators: %s is a link to the settings page
 msgid ""
 "Your OpenID Connect authentication is using an insecure fallback method. "
@@ -773,21 +1347,21 @@ msgid ""
 "href=\"%s\">plugin settings</a> as soon as possible."
 msgstr ""
 
-#: openid-connect-generic.php:372
+#: openid-connect-generic.php:434
 msgid ""
 "The current insecure fallback will be removed in version 3.12.0. After that "
 "update, authentication will fail until the JWKS endpoint is configured."
 msgstr ""
 
-#: openid-connect-generic.php:375
+#: openid-connect-generic.php:437
 msgid "Common JWKS endpoints:"
 msgstr ""
 
-#: openid-connect-generic.php:407
+#: openid-connect-generic.php:469
 msgid "OpenID Connect Generic - Please review a new security setting"
 msgstr ""
 
-#: openid-connect-generic.php:414
+#: openid-connect-generic.php:476
 #. translators: %s is a link to the settings page
 msgid ""
 "This update added the <strong>Link Users Without Verified Email</strong> "
@@ -797,15 +1371,15 @@ msgid ""
 "in the <a href=\"%s\">plugin settings</a>."
 msgstr ""
 
-#: openid-connect-generic.php:421
+#: openid-connect-generic.php:483
 msgid "I have reviewed this setting"
 msgstr ""
 
-#: openid-connect-generic.php:471
+#: openid-connect-generic.php:533
 msgid "OpenID Connect Generic - Your redirect URI has changed"
 msgstr ""
 
-#: openid-connect-generic.php:474
+#: openid-connect-generic.php:536
 msgid ""
 "With Alternate Redirect URI enabled and WordPress installed in a "
 "subdirectory, the redirect URI is now based on your site address instead of "
@@ -814,23 +1388,227 @@ msgid ""
 "the old one allowed as well."
 msgstr ""
 
-#: openid-connect-generic.php:477
+#: openid-connect-generic.php:539
 msgid "Old:"
 msgstr ""
 
-#: openid-connect-generic.php:478
+#: openid-connect-generic.php:540
 msgid "New:"
 msgstr ""
 
-#: openid-connect-generic.php:485
+#: openid-connect-generic.php:547
 #. translators: %s is the filter name
 msgid ""
 "If your server already routes the old URI to the plugin, you can keep "
 "sending it with the %s filter."
 msgstr ""
 
-#: openid-connect-generic.php:492
+#: openid-connect-generic.php:554
 msgid "I have updated my identity provider"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:182
+msgid "Log Time"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:206
+#. translators: %s: what was typed in the user filter.
+msgid "No user matches \"%s\"."
+msgstr ""
+
+#: src/Admin/LogsListTable.php:210
+msgid "No log entries found."
+msgstr ""
+
+#: src/Admin/LogsListTable.php:220 src/Admin/LogsPage.php:311
+#. translators: Short date and time format for log entries, see
+#. https:www.php.net/manual/datetime.format.php
+msgid "Y-m-d H:i"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:222
+#. translators: Full date and time format for log entries, shown on hover, see
+#. https:www.php.net/manual/datetime.format.php
+msgid "l, F j, Y H:i:s T"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:257
+msgid "Visitor"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:263 src/Admin/LogsListTable.php:525
+#. translators: %d: the ID of a user who no longer exists.
+msgid "Deleted user #%d"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:284
+msgid "Only visitors"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:284
+msgid "Only this user"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:312
+#. translators: %s: a number of seconds.
+msgid "%s sec"
+msgstr ""
+
+#: src/Admin/LogsListTable.php:389
+#. translators: %s: a number of characters.
+msgid "text, %s character"
+msgid_plural "text, %s characters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Admin/LogsListTable.php:407
+#. translators: %s: a number of items.
+msgid "list, %s item"
+msgid_plural "list, %s items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Admin/LogsListTable.php:409
+#. translators: %s: a number of keys.
+msgid "object, %s key"
+msgid_plural "object, %s keys"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Admin/LogsListTable.php:501
+msgid "Visitors"
+msgstr ""
+
+#: src/Admin/LogsPage.php:90 src/Admin/LogsPage.php:91
+#: src/Admin/LogsPage.php:141 templates/Admin/logs-page.php:27
+msgid "OpenID Connect Client - Logs"
+msgstr ""
+
+#: src/Admin/LogsPage.php:146
+msgid "Log entries per page"
+msgstr ""
+
+#: src/Admin/LogsPage.php:273
+#. translators: 1: number of stored log entries, 2: the log limit, 3:
+#. percentage of the limit in use.
+msgid "%1$s of %2$s (%3$s%%)"
+msgstr ""
+
+#: src/Admin/LogsPage.php:278
+msgid "Logging"
+msgstr ""
+
+#: src/Admin/LogsPage.php:279 src/Admin/LogsPage.php:283
+msgid "On"
+msgstr ""
+
+#: src/Admin/LogsPage.php:279 src/Admin/LogsPage.php:283
+msgid "Off"
+msgstr ""
+
+#: src/Admin/LogsPage.php:290
+msgid "Entries Stored"
+msgstr ""
+
+#: src/Admin/LogsPage.php:294
+msgid "Oldest Entry"
+msgstr ""
+
+#: src/Admin/LogsPage.php:298
+msgid "Newest Entry"
+msgstr ""
+
+#: src/Admin/PageNav.php:71
+msgid "Settings"
+msgstr ""
+
+#: src/Login/LoginButtonSettings.php:35
+msgid "Login with OpenID Connect"
+msgstr ""
+
+#: src/PrivateSite/PrivacyEnforcer.php:92
+msgid "Private site"
+msgstr ""
+
+#: src/PrivateSite/PrivacyEnforcer.php:125
+msgid "You must be logged in to use the REST API on this site."
+msgstr ""
+
+#: templates/Admin/logs-details.php:28
+msgid "Response time:"
+msgstr ""
+
+#: templates/Admin/logs-details.php:33 templates/Admin/logs-details.php:43
+msgid "URI:"
+msgstr ""
+
+#: templates/Admin/logs-details.php:48 templates/Admin/logs-details.php:52
+#: templates/Admin/logs-details.php:62
+msgid "Data:"
+msgstr ""
+
+#: templates/Admin/logs-filters.php:25
+msgid "Filter by type"
+msgstr ""
+
+#: templates/Admin/logs-filters.php:27
+msgid "All types"
+msgstr ""
+
+#: templates/Admin/logs-filters.php:32
+msgid "Filter by user"
+msgstr ""
+
+#: templates/Admin/logs-filters.php:34
+msgid "Login, email or ID"
+msgstr ""
+
+#: templates/Admin/logs-filters.php:37
+msgid "All users"
+msgstr ""
+
+#: templates/Admin/logs-filters.php:43
+msgid "Filter"
+msgstr ""
+
+#: templates/Admin/logs-page.php:31
+msgid "Logs cleared."
+msgstr ""
+
+#: templates/Admin/logs-page.php:37
+msgid "Logging is turned off, so no new entries are added."
+msgstr ""
+
+#: templates/Admin/logs-page.php:38
+msgid "Change logging settings"
+msgstr ""
+
+#: templates/Admin/logs-page.php:51
+msgid "Logging settings"
+msgstr ""
+
+#: templates/Admin/logs-page.php:57
+msgid "Search logs"
+msgstr ""
+
+#: templates/Admin/logs-page.php:61
+msgid "Delete every log entry? This can't be undone."
+msgstr ""
+
+#: templates/Admin/logs-page.php:64
+msgid "Clear All Logs"
+msgstr ""
+
+#: templates/Admin/page-nav.php:20
+msgid "OpenID Connect Client pages"
+msgstr ""
+
+#: templates/Admin/page-nav.php:27
+msgid "Documentation"
+msgstr ""
+
+#: templates/Admin/page-nav.php:28
+msgid "(opens in a new tab)"
 msgstr ""
 
 #. Plugin Name of the plugin/theme
@@ -838,7 +1616,7 @@ msgid "OpenID Connect Generic"
 msgstr ""
 
 #. Plugin URI of the plugin/theme
-msgid "https://github.com/oidc-wp/openid-connect-generic"
+msgid "https://oidc-wp.github.io/"
 msgstr ""
 
 #. Description of the plugin/theme

@@ -16,7 +16,7 @@
  * Plugin Name:       OpenID Connect Generic
  * Plugin URI:        https://oidc-wp.github.io/
  * Description:       Connect to an OpenID Connect identity provider using Authorization Code Flow.
- * Version:           3.12.1
+ * Version:           3.13.0
  * Requires at least: 6.7
  * Requires PHP:      8.2
  * Author:            daggerhart
@@ -128,7 +128,7 @@ class OpenID_Connect_Generic {
 	 *
 	 * @var string
 	 */
-	const VERSION = '3.12.1';
+	const VERSION = '3.13.0';
 
 	/**
 	 * The bundled php-jwt classes the plugin uses, by their prefixed name, so Composer installs can stand in the project's copy.
