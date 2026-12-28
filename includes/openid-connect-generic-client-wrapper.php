@@ -33,6 +33,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	const COOKIE_REDIRECT_KEY = 'openid-connect-generic-redirect';
 
 	/**
+	 * The login page's error code for a session the identity provider has ended.
+	 *
+	 * @var string
+	 */
+	const SESSION_EXPIRED_ERROR_CODE = 'session-expired';
+
+	/**
 	 * Login page query argument that starts a login for a stored state.
 	 *
 	 * @var string
@@ -421,6 +428,13 @@ class OpenID_Connect_Generic_Client_Wrapper {
 		$token_response = $this->client->get_token_response( $token_result );
 		if ( is_wp_error( $token_response ) ) {
 			wp_logout();
+
+			// The identity provider's answer when a refresh token expired or its session ended, which isn't the user's mistake.
+			if ( 'invalid_grant' === $token_response->get_error_code() ) {
+				$this->logger->log( $token_response );
+				$this->redirect_to_login_page( new WP_Error( self::SESSION_EXPIRED_ERROR_CODE, __( 'Your session has expired. Please log in again.', 'daggerhart-openid-connect-generic' ) ) );
+			}
+
 			$this->error_redirect( $token_response );
 		}
 
@@ -441,8 +455,17 @@ class OpenID_Connect_Generic_Client_Wrapper {
 	 */
 	public function error_redirect( $error ) {
 		$this->logger->log( $error );
+		$this->redirect_to_login_page( $error );
+	}
 
-		// Redirect user back to login page.
+	/**
+	 * Send the user to the login page, which tells them what happened, and end the request.
+	 *
+	 * @param WP_Error $error What to tell the user.
+	 *
+	 * @return never
+	 */
+	private function redirect_to_login_page( $error ) {
 		wp_redirect(
 			wp_login_url() .
 			'?login-error=' . $error->get_error_code() .

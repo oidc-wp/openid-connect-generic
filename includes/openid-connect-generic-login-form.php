@@ -477,8 +477,14 @@ class OpenID_Connect_Generic_Login_Form {
 	public function handle_login_page( $message ) {
 
 		if ( isset( $_GET['login-error'] ) ) {
-			$error_message = ! empty( $_GET['message'] ) ? sanitize_text_field( wp_unslash( $_GET['message'] ) ) : 'Unknown error.';
-			$message .= $this->make_error_output( sanitize_text_field( wp_unslash( $_GET['login-error'] ) ), $error_message );
+			$error_code = sanitize_text_field( wp_unslash( $_GET['login-error'] ) );
+
+			if ( OpenID_Connect_Generic_Client_Wrapper::SESSION_EXPIRED_ERROR_CODE === $error_code ) {
+				$message .= $this->make_session_expired_output();
+			} else {
+				$error_message = ! empty( $_GET['message'] ) ? sanitize_text_field( wp_unslash( $_GET['message'] ) ) : 'Unknown error.';
+				$message .= $this->make_error_output( $error_code, $error_message );
+			}
 		}
 
 		// Login button is appended to existing messages in case of error.
@@ -487,6 +493,21 @@ class OpenID_Connect_Generic_Login_Form {
 		}
 
 		return $message;
+	}
+
+	/**
+	 * Tell the user their session expired, as information rather than an error, because they did nothing wrong.
+	 *
+	 * @return string
+	 */
+	private function make_session_expired_output() {
+		return wp_get_admin_notice(
+			esc_html__( 'Your session has expired. Please log in again.', 'daggerhart-openid-connect-generic' ),
+			array(
+				'type'               => 'info',
+				'additional_classes' => array( 'message' ),
+			)
+		);
 	}
 
 	/**
