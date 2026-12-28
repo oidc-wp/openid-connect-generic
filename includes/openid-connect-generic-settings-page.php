@@ -24,6 +24,20 @@ defined( 'ABSPATH' ) || exit;
 class OpenID_Connect_Generic_Settings_Page {
 
 	/**
+	 * Added to a secret's setting key to name the submitted value that says whether to keep or remove it.
+	 *
+	 * @var string
+	 */
+	const SECRET_ACTION_SUFFIX = '_action';
+
+	/**
+	 * The shortest secret whose last characters are shown.
+	 *
+	 * @var int
+	 */
+	const SECRET_HINT_MIN_LENGTH = 16;
+
+	/**
 	 * Local copy of the settings provided by the base plugin.
 	 *
 	 * @var OpenID_Connect_Generic_Option_Settings
@@ -77,6 +91,11 @@ class OpenID_Connect_Generic_Settings_Page {
 		foreach ( $fields as $key => &$field ) {
 			$field['key']  = $key;
 			$field['name'] = $this->settings->get_option_name() . '[' . $key . ']';
+
+			// Stays a secret even when a filter replaces its definition, so it's never printed.
+			if ( 'client_secret' === $key ) {
+				$field['secret'] = true;
+			}
 		}
 
 		// Allow alterations of the fields.
@@ -583,7 +602,7 @@ class OpenID_Connect_Generic_Settings_Page {
 			),
 			'client_secret'     => array(
 				'title'       => __( 'Client Secret Key', 'daggerhart-openid-connect-generic' ),
-				'description' => __( 'Arbitrary secret key the server expects from this client. Can be anything, but should be very unique.', 'daggerhart-openid-connect-generic' ),
+				'description' => __( 'The secret your identity provider issued for this client. Once saved, it\'s never shown here.', 'daggerhart-openid-connect-generic' ),
 				'type'        => 'text',
 				'secret'      => true,
 			),
@@ -877,10 +896,18 @@ class OpenID_Connect_Generic_Settings_Page {
 				$options[ $key ] = isset( $input[ $key ] ) && is_array( $input[ $key ] )
 					? array_values( array_intersect( $input[ $key ], array_keys( $field['options'] ?? array() ) ) )
 					: array();
+			} elseif ( ! empty( $field['secret'] ) && isset( $input[ $key ] ) && is_scalar( $input[ $key ] ) ) {
+				// Text sanitizing would change characters such as "%" and "<", and break logins without a warning.
+				$options[ $key ] = trim( (string) $input[ $key ] );
 			} elseif ( isset( $input[ $key ] ) && is_scalar( $input[ $key ] ) ) {
 				$options[ $key ] = sanitize_text_field( trim( $input[ $key ] ) );
 			} else {
 				$options[ $key ] = '';
+			}
+
+			// The page never contains a saved secret, so an empty field means it wasn't changed.
+			if ( ! empty( $field['secret'] ) && '' === $options[ $key ] && 'keep' === ( $input[ $key . self::SECRET_ACTION_SUFFIX ] ?? '' ) ) {
+				$options[ $key ] = $this->settings->get_stored_values()[ $key ] ?? '';
 			}
 		}
 
@@ -998,7 +1025,9 @@ class OpenID_Connect_Generic_Settings_Page {
 
 				// Saving clears any setting that isn't submitted, so hidden ones are kept here.
 				foreach ( $this->settings_fields as $key => $field ) {
-					if ( ! empty( $field['hidden'] ) ) {
+					if ( ! empty( $field['hidden'] ) && ! empty( $field['secret'] ) ) {
+						$this->do_keep_secret_input( $field );
+					} elseif ( ! empty( $field['hidden'] ) ) {
 						?>
 						<input type="hidden" name="<?php print esc_attr( $field['name'] ); ?>" value="<?php print esc_attr( (string) $this->settings->{ $key } ); ?>">
 						<?php
@@ -1188,9 +1217,10 @@ class OpenID_Connect_Generic_Settings_Page {
 	}
 
 	/**
-	 * Output a secret, such as the Client Secret, hidden until its reveal button is clicked.
+	 * Output a field to set, replace or remove a secret, such as the Client Secret.
 	 *
-	 * A secret set by a constant is never printed in the page, not even hidden.
+	 * The secret itself is never printed in the page, not even hidden, so nobody can read it there.
+	 * The reveal button shows what is being entered, and only appears once something is.
 	 * Password managers are told to leave it alone, so they don't offer to fill it in or save it as a login.
 	 *
 	 * @param array $field The settings field definition array.
@@ -1207,9 +1237,13 @@ class OpenID_Connect_Generic_Settings_Page {
 				class="large-text disabled"
 				disabled
 				autocomplete="off"
+				aria-describedby="<?php print esc_attr( $field['key'] ); ?>-status"
 				value="<?php print $is_set ? 'secret' : ''; ?>">
 			<?php
 			$this->do_field_description( $field );
+			$this->do_secret_status( $field );
+			// A disabled field isn't submitted, which must not clear a secret stored in the database.
+			$this->do_keep_secret_input( $field );
 			return;
 		}
 		?>
@@ -1224,20 +1258,111 @@ class OpenID_Connect_Generic_Settings_Page {
 				data-bwignore="true"
 				data-form-type="other"
 				spellcheck="false"
-				value="<?php print esc_attr( $this->settings->{ $field['key'] } ); ?>">
+				aria-describedby="<?php print esc_attr( $field['key'] ); ?>-status"
+				value="">
 			<button type="button"
 				class="button oidc-secret-toggle"
 				aria-controls="<?php print esc_attr( $field['key'] ); ?>"
 				aria-pressed="false"
-				aria-label="<?php esc_attr_e( 'Show secret', 'daggerhart-openid-connect-generic' ); ?>"
-				data-label-show="<?php esc_attr_e( 'Show secret', 'daggerhart-openid-connect-generic' ); ?>"
-				data-label-hide="<?php esc_attr_e( 'Hide secret', 'daggerhart-openid-connect-generic' ); ?>"
+				aria-label="<?php esc_attr_e( 'Show what you entered', 'daggerhart-openid-connect-generic' ); ?>"
+				data-label-show="<?php esc_attr_e( 'Show what you entered', 'daggerhart-openid-connect-generic' ); ?>"
+				data-label-hide="<?php esc_attr_e( 'Hide what you entered', 'daggerhart-openid-connect-generic' ); ?>"
 				hidden>
 				<span class="dashicons dashicons-visibility" aria-hidden="true"></span>
 			</button>
 		</span>
 		<?php
 		$this->do_field_description( $field );
+		$this->do_secret_status( $field );
+		$this->do_keep_secret_input( $field );
+
+		if ( '' !== (string) ( $this->settings->get_stored_values()[ $field['key'] ] ?? '' ) ) {
+			?>
+			<p>
+				<label>
+					<input type="checkbox" name="<?php print esc_attr( $this->get_secret_action_name( $field ) ); ?>" value="remove">
+					<?php esc_html_e( 'Remove the saved secret', 'daggerhart-openid-connect-generic' ); ?>
+				</label>
+			</p>
+			<?php
+		}
+	}
+
+	/**
+	 * Output whether a secret is set, with enough of it to tell which one it is.
+	 *
+	 * @param array $field The settings field definition array.
+	 *
+	 * @return void
+	 */
+	private function do_secret_status( $field ) {
+		$hint = $this->get_secret_hint( (string) $this->settings->{ $field['key'] } );
+		?>
+		<p class="description" id="<?php print esc_attr( $field['key'] ); ?>-status">
+			<strong><?php print esc_html( $hint ); ?></strong>
+			<?php
+			if ( empty( $field['disabled'] ) && '' !== (string) $this->settings->{ $field['key'] } ) {
+				esc_html_e( 'Leave the field empty to keep it, or enter a new secret to replace it.', 'daggerhart-openid-connect-generic' );
+			}
+			?>
+		</p>
+		<?php
+	}
+
+	/**
+	 * Describe a secret without giving it away.
+	 *
+	 * The last characters are left out of short secrets, where they would be too much of it.
+	 *
+	 * @param string $secret The secret.
+	 *
+	 * @return string
+	 */
+	private function get_secret_hint( $secret ) {
+		$length = mb_strlen( $secret );
+
+		if ( 0 === $length ) {
+			return __( 'Not set.', 'daggerhart-openid-connect-generic' );
+		}
+
+		if ( $length < self::SECRET_HINT_MIN_LENGTH ) {
+			return sprintf(
+				/* translators: %d: number of characters in the secret */
+				_n( 'Set: %d character.', 'Set: %d characters.', $length, 'daggerhart-openid-connect-generic' ),
+				$length
+			);
+		}
+
+		return sprintf(
+			/* translators: 1: number of characters in the secret, 2: its last four characters */
+			_n( 'Set: %1$d character, ends in …%2$s', 'Set: %1$d characters, ends in …%2$s', $length, 'daggerhart-openid-connect-generic' ),
+			$length,
+			mb_substr( $secret, -4 )
+		);
+	}
+
+	/**
+	 * Output the hidden input that tells an unchanged secret apart from one other code clears on purpose.
+	 *
+	 * @param array $field The settings field definition array.
+	 *
+	 * @return void
+	 */
+	private function do_keep_secret_input( $field ) {
+		?>
+		<input type="hidden" name="<?php print esc_attr( $this->get_secret_action_name( $field ) ); ?>" value="keep">
+		<?php
+	}
+
+	/**
+	 * Get the name of the inputs that say whether to keep or remove a saved secret.
+	 *
+	 * @param array $field The settings field definition array.
+	 *
+	 * @return string
+	 */
+	private function get_secret_action_name( $field ) {
+		return $this->settings->get_option_name() . '[' . $field['key'] . self::SECRET_ACTION_SUFFIX . ']';
 	}
 
 	/**

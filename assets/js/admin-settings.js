@@ -9,22 +9,35 @@
 		return;
 	}
 
-	// Secrets are hidden until their reveal button is clicked. Without this script they stay hidden.
+	// Lets admins check a secret they're entering. A saved one is never in the field, so the button only shows once
+	// there is something to reveal. Without this script it stays hidden.
 	wrap.querySelectorAll( '.oidc-secret-toggle' ).forEach( function ( button ) {
 		var input = document.getElementById( button.getAttribute( 'aria-controls' ) );
 		var icon = button.querySelector( '.dashicons' );
 		if ( ! input ) {
 			return;
 		}
-		button.hidden = false;
-		button.addEventListener( 'click', function () {
-			var reveal = input.type === 'password';
+
+		function setRevealed( reveal ) {
 			input.type = reveal ? 'text' : 'password';
 			button.setAttribute( 'aria-pressed', reveal ? 'true' : 'false' );
 			button.setAttribute( 'aria-label', button.getAttribute( reveal ? 'data-label-hide' : 'data-label-show' ) );
 			icon.classList.toggle( 'dashicons-visibility', ! reveal );
 			icon.classList.toggle( 'dashicons-hidden', reveal );
+		}
+
+		function update() {
+			button.hidden = input.value === '';
+			if ( button.hidden ) {
+				setRevealed( false );
+			}
+		}
+
+		button.addEventListener( 'click', function () {
+			setRevealed( input.type === 'password' );
 		} );
+		input.addEventListener( 'input', update );
+		update();
 	} );
 
 	// Copy buttons copy the address beside them. Without this script they stay hidden.
