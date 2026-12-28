@@ -76,6 +76,7 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 			'object and a description' => array( '{"error":{"code":400},"error_description":"Bad request"}', 'invalid-token', 'Bad request' ),
 			'error is a number'        => array( '{"error":400}', 400, '400' ),
 			'description is an object' => array( '{"error":"invalid_grant","error_description":{"a":1}}', 'invalid_grant', 'invalid_grant' ),
+			'error is empty'           => array( '{"error":"","error_description":"Bad request"}', 'invalid-token', 'Bad request' ),
 			'not an object'            => array( '"nope"', 'invalid-token', 'Invalid token.' ),
 		);
 	}
@@ -92,9 +93,15 @@ class OpenID_Connect_Generic_Client_Test extends WP_UnitTestCase {
 		$this->assertSame( 'invalid-user-claim-invalid_token', $standard->get_error_code() );
 		$this->assertSame( 'Expired', $standard->get_error_message() );
 
-		$malformed = $client->validate_user_claim( array( 'error' => array( 'code' => 401 ), 'error_description' => array( 'a' => 1 ) ), array( 'sub' => '1' ) );
+		$description = $client->validate_user_claim( array( 'error' => 'invalid_token', 'error_description' => array( 'a' => 1 ) ), array( 'sub' => '1' ) );
+		$this->assertSame( 'invalid-user-claim-invalid_token', $description->get_error_code() );
+		$this->assertSame( 'Error from the IDP.', $description->get_error_message() );
+
+		$claim = array( 'error' => array( 'code' => 401 ), 'error_description' => array( 'a' => 1 ) );
+		$malformed = $client->validate_user_claim( $claim, array( 'sub' => '1' ) );
 		$this->assertSame( 'invalid-user-claim', $malformed->get_error_code() );
 		$this->assertSame( 'Error from the IDP.', $malformed->get_error_message() );
+		$this->assertSame( $claim, $malformed->get_error_data(), 'The log gets the whole claim.' );
 	}
 
 	/**

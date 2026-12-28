@@ -413,8 +413,8 @@ class OpenID_Connect_Generic_Client {
 		}
 
 		if ( isset( $token_response['error'] ) ) {
-			// The specification requires text, but some providers send an object.
-			$has_error_code = is_scalar( $token_response['error'] );
+			// The specification requires text, but some providers send an object. WP_Error discards everything when its code is empty.
+			$has_error_code = is_scalar( $token_response['error'] ) && ! empty( $token_response['error'] );
 			$error = $has_error_code ? (string) $token_response['error'] : 'invalid-token';
 			$error_description = $has_error_code ? $error : __( 'Invalid token.', 'daggerhart-openid-connect-generic' );
 			if ( isset( $token_response['error_description'] ) && is_scalar( $token_response['error_description'] ) ) {
