@@ -65,6 +65,15 @@ Turn on Enable Logging in the plugin's settings, try again, and look at the Logs
 
 Yes, with the plugin's hooks. See the [code examples](https://oidc-wp.github.io/extend/code-examples/).
 
+== Screenshots ==
+
+1. The login button on the WordPress login page.
+2. A login link on a page, added with a shortcode (unstyled).
+3. Connection settings, with the client secret hidden.
+4. Choose how users are matched, created and linked.
+5. The addresses to register with your identity provider.
+6. The Logs page, with filters and search.
+
 == Upgrade Notice ==
 
 = 3.12.1 =
