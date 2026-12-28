@@ -250,6 +250,104 @@ class OpenID_Connect_Generic_Client_Wrapper_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A refresh whose response has no ID token keeps the stored one, so logging out still sends it as id_token_hint.
+	 *
+	 * @group ClientWrapperTests
+	 * @group TokenRefreshTests
+	 * @dataProvider refresh_id_token_response_provider
+	 *
+	 * @param array  $token_response The token response from the refresh request.
+	 * @param string $expected       The ID token expected in the stored token response afterwards.
+	 */
+	public function test_ensure_tokens_still_fresh_keeps_id_token_when_none_returned( $token_response, $expected ) {
+		$user = $this->factory()->user->create_and_get();
+		wp_set_current_user( $user->ID );
+
+		$manager = WP_Session_Tokens::get_instance( $user->ID );
+		$session_token = $manager->create( time() + DAY_IN_SECONDS );
+		$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user->ID, time() + DAY_IN_SECONDS, 'logged_in', $session_token );
+
+		$session = $manager->get( $session_token );
+		$session[ OpenID_Connect_Generic_Client_Wrapper::COOKIE_TOKEN_REFRESH_KEY ] = array(
+			'refresh_token' => 'refresh-token',
+		);
+		$manager->update( $session_token, $session );
+
+		update_user_option(
+			$user->ID,
+			'openid-connect-generic-last-token-response',
+			array(
+				'access_token' => 'expired-access-token',
+				'id_token'     => 'login-id-token',
+				'expires_in'   => 3600,
+				'time'         => time() - 7200,
+			)
+		);
+
+		$client = $this->createMock( OpenID_Connect_Generic_Client::class );
+		$client->method( 'request_new_tokens' )->willReturn( array( 'body' => '' ) );
+		$client->method( 'get_token_response' )->willReturn( $token_response );
+
+		$settings = new OpenID_Connect_Generic_Option_Settings(
+			array(
+				'token_refresh_enable' => 1,
+				'endpoint_end_session' => 'https://idp.example.com/logout',
+			)
+		);
+		$logger = $this->createMock( OpenID_Connect_Generic_Option_Logger::class );
+		$client_wrapper = new OpenID_Connect_Generic_Client_Wrapper( $client, $settings, $logger );
+
+		$client_wrapper->ensure_tokens_still_fresh();
+
+		$stored = get_user_option( 'openid-connect-generic-last-token-response', $user->ID );
+		$this->assertSame( 'new-access-token', $stored['access_token'] );
+		$this->assertSame( $expected, $stored['id_token'] );
+
+		$redirect_url = home_url( '/' );
+		$this->assertSame(
+			'https://idp.example.com/logout?id_token_hint=' . $expected . '&post_logout_redirect_uri=' . rawurlencode( $redirect_url ),
+			$client_wrapper->get_end_session_logout_redirect_url( $redirect_url, $redirect_url, $user )
+		);
+
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		wp_set_current_user( 0 );
+		$manager->destroy_all();
+	}
+
+	/**
+	 * Data provider for the ID token in refresh token responses.
+	 *
+	 * @return array Token responses and the ID token expected to be stored.
+	 */
+	public function refresh_id_token_response_provider() {
+		return array(
+			'no_id_token'    => array(
+				array(
+					'access_token' => 'new-access-token',
+					'expires_in'   => 3600,
+				),
+				'login-id-token',
+			),
+			'empty_id_token' => array(
+				array(
+					'access_token' => 'new-access-token',
+					'expires_in'   => 3600,
+					'id_token'     => '',
+				),
+				'login-id-token',
+			),
+			'new_id_token'   => array(
+				array(
+					'access_token' => 'new-access-token',
+					'expires_in'   => 3600,
+					'id_token'     => 'refreshed-id-token',
+				),
+				'refreshed-id-token',
+			),
+		);
+	}
+
+	/**
 	 * Test that ensure_tokens_still_fresh is hooked to init when token refresh is enabled.
 	 *
 	 * This test would have caught the bug where the method existed but was never hooked.
