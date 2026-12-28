@@ -14,7 +14,7 @@
  *
  * @wordpress-plugin
  * Plugin Name:       OpenID Connect Generic
- * Plugin URI:        https://github.com/oidc-wp/openid-connect-generic
+ * Plugin URI:        https://oidc-wp.github.io/
  * Description:       Connect to an OpenID Connect identity provider using Authorization Code Flow.
  * Version:           3.12.1
  * Requires at least: 6.7
@@ -34,7 +34,7 @@ defined( 'ABSPATH' ) || exit;
 Notes
   Spec Doc - http://openid.net/specs/openid-connect-basic-1_0-32.html
 
-  Hooks are documented with examples in the wiki: https://github.com/oidc-wp/openid-connect-generic/wiki/Hooks-and-Filters-Reference
+  Hooks are documented with examples at https://oidc-wp.github.io/extend/hooks/
   Keep this list in sync when adding or changing a hook.
 
   Filters
