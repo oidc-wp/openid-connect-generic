@@ -791,7 +791,7 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Set: 15 characters.', $output );
 		$this->assertStringNotContainsString( 'Leave the field empty', $output );
 		$this->assertStringContainsString( 'value="secret"', $output, 'A stand-in shows the secret is set.' );
-		$this->assertStringNotContainsString( 'name=', $output );
+		$this->assertStringNotContainsString( 'name="openid_connect_generic_settings[client_secret]"', $output );
 		$this->assertStringNotContainsString( 'oidc-secret-toggle', $output );
 		$this->assertStringContainsString( 'disabled', $output );
 
@@ -893,13 +893,18 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A Client Secret field hidden by a filter still keeps the secret out of the page.
+	 * A Client Secret field changed by a filter still keeps the secret out of the page, and keeps it on save.
+	 *
+	 * @dataProvider data_filtered_client_secret_fields
 	 *
 	 * @group SettingsPageTests
+	 *
+	 * @param array $changes Values the filter sets on the field.
+	 * @param bool  $replace Whether the filter replaces the field's definition.
 	 */
-	public function test_hidden_client_secret_is_not_output() {
-		$hide = function ( $fields ) {
-			$fields['client_secret']['hidden'] = true;
+	public function test_filtered_client_secret_is_not_output( $changes, $replace ) {
+		$hide = function ( $fields ) use ( $changes, $replace ) {
+			$fields['client_secret'] = $replace ? $changes : array_merge( $fields['client_secret'], $changes );
 			return $fields;
 		};
 		add_filter( 'openid-connect-generic-settings-fields', $hide );
@@ -908,6 +913,58 @@ class OpenID_Connect_Generic_Settings_Page_Test extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'stored-secret', $output );
 		$this->assertStringContainsString( 'name="openid_connect_generic_settings[client_secret_action]" value="keep"', $output );
+	}
+
+	/**
+	 * Ways a filter can change the Client Secret field.
+	 *
+	 * @return array
+	 */
+	public function data_filtered_client_secret_fields() {
+		$definition = array(
+			'title'       => 'Secret',
+			'description' => '',
+			'type'        => 'text',
+			'section'     => 'client_settings',
+		);
+		return array(
+			'hidden'              => array( array( 'hidden' => true ), false ),
+			'disabled'            => array( array( 'disabled' => true ), false ),
+			'replaced'            => array( $definition, true ),
+			'replaced and hidden' => array( $definition + array( 'hidden' => true ), true ),
+		);
+	}
+
+	/**
+	 * Saving the option runs the secret through the registered sanitize callback, also when the option is new.
+	 *
+	 * @group SettingsPageTests
+	 */
+	public function test_client_secret_is_saved_through_the_option() {
+		$option = OpenID_Connect_Generic_Option_Settings::OPTION_NAME;
+		delete_option( $option );
+		$this->create_settings_page()->admin_init();
+
+		$submit = function ( $secret, $action ) use ( $option ) {
+			update_option(
+				$option,
+				array(
+					'client_secret'        => $secret,
+					'client_secret_action' => $action,
+				)
+			);
+			return get_option( $option )['client_secret'];
+		};
+
+		$this->assertSame( 'first-secret', $submit( 'first-secret', 'keep' ) );
+		$this->assertSame( 'first-secret', $submit( '', 'keep' ) );
+		$this->assertSame( 'second-secret', $submit( 'second-secret', 'keep' ) );
+		$this->assertSame( '', $submit( '', 'remove' ) );
+
+		// Other code can still clear the secret.
+		$submit( 'third-secret', 'keep' );
+		update_option( $option, array( 'client_secret' => '' ) );
+		$this->assertSame( '', get_option( $option )['client_secret'] );
 	}
 
 	/**

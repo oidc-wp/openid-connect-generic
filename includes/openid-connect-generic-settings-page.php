@@ -91,6 +91,11 @@ class OpenID_Connect_Generic_Settings_Page {
 		foreach ( $fields as $key => &$field ) {
 			$field['key']  = $key;
 			$field['name'] = $this->settings->get_option_name() . '[' . $key . ']';
+
+			// Stays a secret even when a filter replaces its definition, so it's never printed.
+			if ( 'client_secret' === $key ) {
+				$field['secret'] = true;
+			}
 		}
 
 		// Allow alterations of the fields.
@@ -1233,6 +1238,8 @@ class OpenID_Connect_Generic_Settings_Page {
 				value="<?php print $is_set ? 'secret' : ''; ?>">
 			<?php
 			$this->do_secret_status( $field );
+			// A disabled field isn't submitted, which must not clear a secret stored in the database.
+			$this->do_keep_secret_input( $field );
 			$this->do_field_description( $field );
 			return;
 		}
@@ -1265,7 +1272,7 @@ class OpenID_Connect_Generic_Settings_Page {
 		$this->do_secret_status( $field );
 		$this->do_keep_secret_input( $field );
 
-		if ( ! empty( $this->settings->get_stored_values()[ $field['key'] ] ) ) {
+		if ( '' !== (string) ( $this->settings->get_stored_values()[ $field['key'] ] ?? '' ) ) {
 			?>
 			<p>
 				<label>
