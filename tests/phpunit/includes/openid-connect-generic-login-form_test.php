@@ -1277,6 +1277,27 @@ class OpenID_Connect_Generic_Login_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that a checkout page left behind by a deactivated WooCommerce still renders.
+	 *
+	 * @group LoginFormTests
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_checkout_block_is_unchanged_without_woocommerce() {
+		$this->assertFalse( function_exists( 'wc_get_checkout_url' ), 'WooCommerce is not loaded' );
+		update_option( 'woocommerce_enable_checkout_login_reminder', 'yes' );
+		OpenID_Connect_Generic_Login_Form::register(
+			$this->create_settings_stub( array( 'woocommerce_login' => 'auto' ) ),
+			$this->create_woocommerce_client_wrapper(),
+			$this->createMock( OpenID_Connect_Generic_Client::class )
+		);
+		$block = '<div class="wp-block-woocommerce-checkout"></div>';
+
+		$this->assertSame( $block, apply_filters( 'render_block_woocommerce/checkout', $block ) );
+	}
+
+	/**
 	 * Test that WooCommerce Auto Login adds the login button above the checkout block.
 	 *
 	 * @group LoginFormTests

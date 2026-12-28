@@ -355,7 +355,8 @@ final class LogsListTable extends \WP_List_Table {
 	private function decode( string $part ): string {
 		$decoded = urldecode( $part );
 
-		return mb_check_encoding( $decoded, 'UTF-8' ) ? $decoded : $part;
+		// Not mb_check_encoding(): mbstring is optional, and WordPress has no fallback for it.
+		return preg_match( '//u', $decoded ) === 1 ? $decoded : $part;
 	}
 
 	/**
